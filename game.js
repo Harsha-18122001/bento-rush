@@ -37,7 +37,7 @@ class Game {
     const order = kindOrder(level, kinds), start = firstKind(level, kinds);
     this.queue = []; const items = [];
     for (let i = 0; i < count; i++) {
-      const kind = offset + order[(start + i) % kinds], need = Math.floor(total / count) + (i < total % count ? 1 : 0);
+      const kind = offset + order[(start + i) % kinds], need = Math.max(3, 3 * Math.round((Math.floor(total / count) + (i < total % count ? 1 : 0)) / 3));
       this.queue.push({ item: kind, need });
       for (let n = 0; n < need; n++) items.push(kind);
     }
@@ -46,13 +46,12 @@ class Game {
     this.items = items; this.taken = items.map(() => false);
     this.covered = items.map(k => k >= 0 && level >= 3 && r() < lerp(.06, .25, (level - 3) / 26) * (isBreather(level) ? .5 : 1));
     this.timeLimit = level < 6 ? 0 : (14 + items.length * 1.8) * lerp(1, .75, level / (LEVEL_COUNT - 1)) * (isBreather(level) ? 1.25 : 1);
-    this.tray = []; this.completed = 0; this.nextGoal = 0; this.goals = [null, null, null];
-    for (let s = 0; s < openSlots(level); s++) this.goals[s] = this.newGoal();
+    this.tray = []; this.completed = 0; this.nextGoal = 0; this.goals = [null, null, null]; this.matched = 0; this.nextGoal = this.queue.length;
   }
   newGoal() { if (this.nextGoal >= this.queue.length) return null; const g = this.queue[this.nextGoal++]; return { item: g.item, need: g.need, have: 0 }; }
-  get won() { return this.completed === this.queue.length; }
+  get won() { return this.tray.length === 0 && this.taken.every((t, i) => t || this.items[i] < 0); }
   get lost() { return this.tray.length === TRAY_SIZE; }
-  clone() { const g = Object.create(Game.prototype); g.queue = this.queue; g.items = this.items; g.taken = [...this.taken]; g.covered = [...this.covered]; g.timeLimit = this.timeLimit; g.tray = [...this.tray]; g.completed = this.completed; g.nextGoal = this.nextGoal; g.goals = this.goals.map(x => x && { ...x }); return g; }
+  clone() { const g = Object.create(Game.prototype); g.queue = this.queue; g.items = this.items; g.taken = [...this.taken]; g.covered = [...this.covered]; g.timeLimit = this.timeLimit; g.matched = 0; g.tray = [...this.tray]; g.completed = this.completed; g.nextGoal = this.nextGoal; g.goals = this.goals.map(x => x && { ...x }); return g; }
   findGoal(item) { return this.goals.findIndex(g => g && g.item === item && g.have < g.need); }
   freeOldest() { return this.tray.length ? this.tray.shift() : null; }
   reveal(id) { if (!this.covered[id] || this.taken[id]) return false; this.covered[id] = false; return true; }
@@ -60,11 +59,8 @@ class Game {
     if (this.won || this.lost || this.taken[id] || this.covered[id]) return false;
     this.taken[id] = true;
     if (this.items[id] < 0) { this.freed = this.tray.length; this.tray = []; return true; }
-    this.deliver(this.items[id], true);
-    for (let i = 0; i < this.tray.length;) {
-      if (this.findGoal(this.tray[i]) < 0) { i++; continue; }
-      const w = this.tray[i]; this.tray.splice(i, 1); this.deliver(w, false); i = 0;
-    }
+    const k = this.items[id]; this.matched = 0; let at = this.tray.lastIndexOf(k); at = at < 0 ? this.tray.length : at + 1; this.tray.splice(at, 0, k);
+    if (this.tray.filter(x => x === k).length >= 3) { this.tray = this.tray.filter(x => x !== k); this.matched = 1; this.completed++; }
     return true;
   }
   deliver(item, mayWait) {
@@ -121,7 +117,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-const MIN_ZOOM = 1.9, CLOSE_ZOOM = 2.2, MAX_ZOOM = 3.2, FREE_TOP = 60, FREE_BOTTOM = 792, PARALLAX = .08;
+const MIN_ZOOM = 1.9, CLOSE_ZOOM = 2.2, MAX_ZOOM = 3.2, FREE_TOP = 60, FREE_BOTTOM = 850, PARALLAX = .08;
 let zoom = CLOSE_ZOOM, cam = { x: 0, y: 0 }, viewHome = null, speed = { x: 0, y: 0 }, lastDragT = 0;
 function updateCamera() {
   const cx = (270 - cam.x) / zoom, cy = (480 + cam.y) / zoom;
@@ -223,7 +219,7 @@ function beep(freq, dur = .09, vol = .05, type = 'sine') {
 /* ------------------------------------------------------------------ HUD */
 const el = (tag, cls, style, parent = frameEl) => { const e = document.createElement(tag); if (cls) e.className = cls; if (style) Object.assign(e.style, style); parent.appendChild(e); return e; };
 const px = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? v + 'px' : v]));
-const GOAL_X = [102, 218, 334], BIN_Y = 802, BIN_W = 104, BIN_H = 80, TRAY_X = 70, TRAY_TOP = 886, TRAY_W = 400, TRAY_H = TRAY_W * 348 / 2115;
+const GOAL_X = [102, 218, 334], BIN_Y = 802, BIN_W = 104, BIN_H = 80, TRAY_X = 70, TRAY_TOP = 876, TRAY_W = 400, TRAY_H = TRAY_W * 348 / 2115;
 const SLOT_SHARE = [.0946,.1962,.2969,.3980,.4989,.5999,.7007], BOOST_SHARE = [.8061,.9097];
 const hud = {};
 function sprite(parent, name, left, top, w, h) { const d = el('div', 'abs', px({ left, top }), parent); css(d, name, w, h); return d; }
@@ -249,12 +245,12 @@ function buildHud() {
     const pic = sprite(b, name, 0, 0, bs, bs); const badge = el('div', 'badge', px({ left: bs - 14, top: bs - 12 }), b); b.onclick = fn; return { b, pic, badge };
   });
   hud.comboText = el('div'); hud.comboText.id = 'comboText'; frameEl.appendChild(hud.comboText); hud.scoreText = el('div'); hud.scoreText.id = 'scoreText'; frameEl.appendChild(hud.scoreText);
-  hud.zoomBtn = el('div', 'btn', px({ left: 12, top: 722, width: 54, height: 54 })); hud.zoomImg = sprite(hud.zoomBtn, 'hudZoomOut', 0, 0, 54, 54); hud.zoomBtn.onclick = toggleZoom;
+  hud.zoomBtn = el('div', 'btn', px({ left: 12, top: 800, width: 54, height: 54 })); hud.zoomImg = sprite(hud.zoomBtn, 'hudZoomOut', 0, 0, 54, 54); hud.zoomBtn.onclick = toggleZoom;
 }
 function refreshHud() {
-  hud.levelText.textContent = `Level ${level + 1}`;
+  hud.levelText.textContent = `Level ${level + 1} · ${game.items.filter((k, i) => k >= 0 && !game.taken[i]).length + game.tray.length} left`;
   hud.timer.style.display = game.timeLimit > 0 ? 'block' : 'none';
-  hud.bins.forEach((b, i) => {
+  hud.bins.forEach((b, i) => { b.b.style.display = 'none'; return;
     const g = game.goals[i], open = i < openSlots(level);
     b.lock.style.display = open ? 'none' : 'block'; b.pic.style.display = open ? 'block' : 'none';
     b.count.style.display = b.label.style.display = open && g ? 'block' : 'none';
@@ -336,7 +332,7 @@ async function startLevel(l) {
   zoom = CLOSE_ZOOM; setCamera(cameraFor(toScene(TABLE))); speed = { x: 0, y: 0 };
   things.forEach((th, i) => land(th, Math.min(i * .01, .45) + (1 - th.foot.y / 960) * .2));
   refreshHud(); document.getElementById('loading').style.display = 'none';
-  if (level === THIRD_BIN_LEVEL) toast('Third bin unlocked!', 'Three goals at a time');
+  if (level === 0) toast('Match 3!', 'Tap 3 of the same to clear them');
   history = []; refreshHud();
 }
 const mixTint = d => { const t = (1 - d) * .45; return [lerp(1, .82, t), lerp(1, .86, t), lerp(1, .94, t)]; };
@@ -360,13 +356,13 @@ function take(id) {
   if (game.timeLimit > 0) timerRunning = true;
   remember();
   if (game.covered[id]) { game.reveal(id); showCover(id); punch(th, .3, .25); beep(520, .08, .04); refreshHud(); return; }
-  const isWild = game.items[id] < 0, goal = isWild ? -1 : game.findGoal(game.items[id]), slot = game.tray.length, before = game.completed;
+  const isWild = game.items[id] < 0, goal = -1, kk = game.items[id], li = game.tray.lastIndexOf(kk), slot = Math.min(6, li < 0 ? game.tray.length : li + 1), before = game.completed;
   game.tryTake(id); beep(660, .07, .05);
-  if (isWild) bomb(th); else chain(goal >= 0, th);
+  if (isWild) bomb(th); else chain(game.matched === 1, th);
   // pop the neighbours that were under it
   let popped = 0; for (const o of things) if (o !== th && !game.taken[o.id] && !game.covered[o.id] && Math.hypot(o.foot.x - th.foot.x, o.foot.y - th.foot.y) < 75 && popped < 8) { punch(o, .14, .24); popped++; }
   let rushWon = false; if (rush.slot >= 0 && game.goals[rush.slot] !== rush.ref) { rushWon = true; rush.slot = -1; rush.next = performance.now() + 14000; score += 500; if (game.timeLimit > 0) timeLeft = Math.min(game.timeLimit, timeLeft + 5); toast('Rush order!', '+500 bonus'); beep(1175, .2, .07); }
-  const completed = game.completed > before; if (completed && game.timeLimit > 0) timeLeft = Math.min(game.timeLimit, timeLeft + 3);
+  const completed = game.completed > before && !isWild; if (completed && game.timeLimit > 0) timeLeft = Math.min(game.timeLimit, timeLeft + 3);
   pending++;
   const from = itemFramePos(th), start = { x: from.x, y: from.y }, size = th.W * zoom;
   th.mesh.visible = false; th.shadow.visible = false;
@@ -381,7 +377,7 @@ function take(id) {
     if (t < 1) return requestAnimationFrame(step);
     fly.remove(); pending--; refreshHud();
     if (isWild) confetti(target.x, target.y, 26, 300);
-    if (completed) { beep(880, .16, .06); beep(1175, .2, .05); confetti(target.x, target.y); decorate(); }
+    if (completed) { beep(880, .16, .06); beep(1175, .2, .05); confetti(TRAY_X + SLOT_SHARE[slot] * TRAY_W, TRAY_TOP + 20); decorate(); }
     if (pending === 0 && !ended && (game.won || game.lost)) finish();
   })();
   refreshHud();
@@ -457,7 +453,7 @@ function undo() {
 function hint() {
   if (pending > 0 || ended || hints === 0 || game.won || game.lost) return;
   let best = null;
-  for (let pass = 0; pass < 2 && !best; pass++) for (const th of things) if (!game.taken[th.id] && game.covered[th.id] === (pass === 1) && game.findGoal(th.kind) >= 0 && (!best || th.key > best.key)) best = th;
+  for (let pass = 0; pass < 2 && !best; pass++) for (const th of things) if (!game.taken[th.id] && game.covered[th.id] === (pass === 1) && th.kind >= 0 && (!best || game.tray.filter(x => x === th.kind).length * 1e4 + th.key > game.tray.filter(x => x === best.kind).length * 1e4 + best.key)) best = th;
   if (!best) return; hints--; timerRunning = game.timeLimit > 0; refreshHud();
   panTo({ x: best.foot.x, y: best.foot.y }, .45);
   const halo = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthTest: false, depthWrite: false })); halo.scale.set(best.W * 1.9, best.W * 1.9, 1); halo.position.set(best.foot.x, -best.foot.y + best.H / 2, 0); halo.renderOrder = best.order + 1; root.add(halo);
@@ -506,7 +502,6 @@ function frame(t) {
     if (timerRunning && !ended && game.timeLimit > 0) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; timerRunning = false; timedOut = true; ended = true; showResult(false, true); } }
     if (game.timeLimit > 0) { const share = clamp(timeLeft / game.timeLimit, 0, 1); hud.timerFill.style.width = Math.max(8, 228 * share) + 'px'; hud.timerFill.style.background = share > .5 ? '#408071' : share > .25 ? '#c9a33a' : '#ad5143'; hud.timerText.textContent = `${Math.floor(timeLeft / 60)}:${String(Math.floor(timeLeft % 60)).padStart(2, '0')}`; }
     if (!pointers.size && (Math.abs(speed.x) + Math.abs(speed.y)) > 5) { setCamera({ x: cam.x + speed.x * dt, y: cam.y + speed.y * dt }); const k = Math.exp(-5 * dt); speed.x *= k; speed.y *= k; }
-    rushTick();
     if (combo && performance.now() - lastChain > 3000) { combo = 0; refreshHud(); }
     const icon = zoom < 2.05 ? 'hudZoomIn' : 'hudZoomOut'; if (icon !== lastZoomIcon) { css(hud.zoomImg, icon, 54, 54); lastZoomIcon = icon; }
   }
