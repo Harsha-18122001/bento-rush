@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Bento Rush</title>
+<meta name="claude:search" content="Bento Rush is a cosy tidy-up puzzle game for phones and browsers. Tap clutter in a painted room to fill the bins, drag and pinch to explore, and watch each finished goal decorate the walls. It has a toy shop, a Japanese bento counter and a greenhouse across 30 levels, in a bright cartoon style similar to hidden-object and sorting games.">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#b5e4fd;font-family:"Trebuchet MS","Segoe UI",Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #frame{position:fixed;left:0;top:0;width:540px;height:960px;transform-origin:0 0;pointer-events:none}
+  #frame *{box-sizing:border-box}
+  .abs{position:absolute}
+  .btn{position:absolute;pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .btn div{pointer-events:none}
+  .txt{position:absolute;text-align:center;font-weight:800;pointer-events:none;white-space:nowrap}
+  .label{color:#1b4a9e}
+  .count{color:#ffe9a8;text-shadow:0 1px 0 #0a2a6a}
+  .badge{position:absolute;min-width:18px;height:16px;border-radius:9px;background:#e5484d;color:#fff;font-size:12px;font-weight:800;text-align:center;line-height:16px;border:1px solid #fff5}
+  #levelText{position:absolute;left:170px;top:2px;width:200px;text-align:center;font-size:15px;font-weight:800;color:#fff;text-shadow:0 0 3px #294749,0 0 3px #294749,0 0 2px #294749;pointer-events:auto;cursor:pointer}
+  #timer{position:absolute;left:150px;top:24px;width:240px;height:22px;border-radius:6px;background:#253f42;border:2px solid #1c3032;display:none}
+  #timerFill{position:absolute;left:5px;top:4px;height:10px;border-radius:4px;background:#408071}
+  #timerText{position:absolute;left:0;top:0;width:100%;text-align:center;color:#fff;font-weight:800;font-size:13px;line-height:18px}
+  .fly{position:absolute;pointer-events:none;will-change:transform}
+  .confetti{position:absolute;width:8px;height:12px;pointer-events:none;will-change:transform}
+  #overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,24,26,.55);z-index:20}
+  #card{width:min(86vw,360px);background:#294e49;border-radius:22px;padding:22px 20px 20px;color:#fff;text-align:center;box-shadow:0 12px 40px #0008;border-top:3px solid #c6a578}
+  #card h1{margin:0 0 6px;font-size:34px}
+  #card p{margin:6px 0 14px;font-size:17px;opacity:.9}
+  #stars{font-size:46px;color:#f8cd7e;margin:2px 0 8px;letter-spacing:6px}
+  .big{display:block;width:100%;margin:8px 0 0;padding:13px;border:0;border-radius:14px;font-size:20px;font-weight:800;color:#fff;background:#376e60;cursor:pointer;font-family:inherit}
+  .big.alt{background:#986332}
+  .big.ghost{background:#ffffff22}
+  #levels{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:10px}
+  #levels button{padding:9px 0;border:0;border-radius:9px;font-size:15px;font-weight:800;background:#ffffff26;color:#fff;cursor:pointer;font-family:inherit}
+  #levels button.cur{background:#f8cd7e;color:#294e49}
+  #toast{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);font-size:34px;font-weight:900;color:#ffe3a1;text-shadow:0 3px 0 #294749,0 0 14px #294749;pointer-events:none;opacity:0;z-index:15;text-align:center}
+  #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#b5e4fd;color:#294749;font-size:22px;font-weight:800;z-index:30}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="frame"></div>
+<div id="toast"></div>
+<div id="overlay"><div id="card"></div></div>
+<div id="loading">Loading Bento Rush…</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
