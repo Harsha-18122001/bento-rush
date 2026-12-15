@@ -98,6 +98,8 @@ function randomSpot(r, surface) {
   else ok = inside(FLOOR, spot) && !inside(CABINET_BASE, spot) && !inside(SOFA_BASE, spot) && !inEllipse(V(465, 1120), 178, 104, spot);
   return ok ? spot : anchor;
 }
+const BELT = { c: V(468, 1235), rx: 285, ry: 100, w: 24 };
+const beltPoint = th => V(BELT.c.x + BELT.rx * Math.cos(th), BELT.c.y + BELT.ry * Math.sin(th));
 const DECOR_SLOTS = [[860,560,62],[590,470,74],[330,395,100],[700,610,100],[730,430,66],[560,665,66],[885,700,66],[830,470,52]];
 const DECOR_ORDER = [[9,2,0,7,3,5,1,10],[7,4,5,6,0,2,11,9],[9,10,11,3,4,7,6,2]];
 const DECOR_PREFIX = ['d', 'b', 'g'];
@@ -298,6 +300,15 @@ async function startLevel(l) {
   // room layers
   const lw = 936 * RS, lh = 1664 * RS;
   for (const [n, parent, ord] of [['Wall', wallGroup, 0], ['Floor', root, 2], ['Furn', root, 3]]) { const sp = await loadSprite(`${n}${look}`); const m = quadMesh(sp, lw, lh, ord); m.position.set(RO.x + lw / 2, -(RO.y + lh / 2), 0); parent.add(m); }
+  // sushi belt
+  const cv = document.createElement('canvas'), ow = BELT.rx + BELT.w, oh = BELT.ry + BELT.w * .6; cv.width = 1024; cv.height = Math.round(1024 * oh / ow); const g2 = cv.getContext('2d'), kx = 512 / ow, ky = cv.height / 2 / oh;
+  const ell = (rx, ry, col) => { g2.beginPath(); g2.ellipse(512, cv.height / 2, rx * kx, ry * ky, 0, 0, 7); g2.fillStyle = col; g2.fill(); };
+  ell(BELT.rx + BELT.w, BELT.ry + BELT.w * .6, '#c9a46a'); ell(BELT.rx + BELT.w - 5, BELT.ry + BELT.w * .6 - 3, '#4b3c42'); ell(BELT.rx - BELT.w + 5, BELT.ry - BELT.w * .6 + 3, '#c9a46a'); g2.globalCompositeOperation = 'destination-out'; ell(BELT.rx - BELT.w + 9, BELT.ry - BELT.w * .6 + 5, '#000'); g2.globalCompositeOperation = 'source-over';
+  g2.strokeStyle = '#ffffff40'; g2.lineWidth = 4; g2.setLineDash([16, 22]); g2.beginPath(); g2.ellipse(512, cv.height / 2, BELT.rx * kx, BELT.ry * ky, 0, 0, 7); g2.stroke();
+  const belt = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, depthWrite: false })); const bc = toScene(BELT.c);
+  belt.scale.set(2 * ow * RS, 2 * oh * RS, 1); belt.position.set(bc.x, -bc.y, 0); belt.renderOrder = 2.5; root.add(belt);
+  const riderN = Math.min(12, Math.max(4, Math.round(game.items.length * .3))), ids = game.items.map((_, i) => i); for (let i = ids.length - 1; i > 0; i--) { const j = rint(rnd, i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  const riderPhase = new Map(ids.slice(0, riderN).map((id, i) => [id, i / riderN * Math.PI * 2]));
   // placement
   const taken = [], placed = [];
   const depthOf = fy => clamp((fy - toScene(CABINET_TOP[1]).y) / (toScene(FLOOR[4]).y - toScene(CABINET_TOP[1]).y), 0, 1);
@@ -315,24 +326,26 @@ async function startLevel(l) {
   }
   const cloth = texCache.get('cloth') && await loadSprite('cloth');
   for (let id = 0; id < game.items.length; id++) {
-    let best = null, bestScore = Infinity, bestSurface = 1; const pref = 1;
+    let best = null, bestScore = Infinity, bestSurface = 1; const pref = 1, rider = riderPhase.has(id);
+    if (rider) { best = beltPoint(riderPhase.get(id)); bestSurface = 0; bestScore = 0; }
     for (let a = 0; a < 40 && bestScore > 0; a++) {
       const surface = a < 14 ? pref : rint(rnd, 4), cand = randomSpot(rnd, surface); let c = surface === pref ? 0 : .35;
       for (const o of placed) { const d = Math.hypot(o.x - cand.x, o.y - cand.y); if (d < crowd) c += 1 + (crowd - d) / crowd; }
+      { const e = ((cand.x - BELT.c.x) / BELT.rx) ** 2 + ((cand.y - BELT.c.y) / BELT.ry) ** 2; if (e > .5 && e < 1.7) c += 2.5; }
       for (const s of taken) if (Math.hypot(s.x - cand.x, s.y - cand.y) < 40) c += .5;
       if (c < bestScore) { bestScore = c; best = cand; bestSurface = surface; }
     }
     placed.push(best);
     const wildItem = game.items[id] < 0, looks = looksResolved.get(wildItem ? (spare[0] ?? [...goalKinds][0]) : game.items[id]), sp = looks[rint(rnd, looks.length)];
     const key = bestSurface === 1 ? 1169 + (best.y - 1030) * .1 : best.y;
-    const th = makeThing(sp, itemSize, best, true, key); th.id = id; th.kind = game.items[id]; if (wildItem) { th.wild = true; th.mesh.material.color.setRGB(1.25, 1.0, .35); }
+    const th = makeThing(sp, itemSize, best, true, key); th.id = id; th.kind = game.items[id]; if (rider) { th.rider = true; th.phase = riderPhase.get(id); game.covered[id] = false; } if (wildItem) { th.wild = true; th.mesh.material.color.setRGB(1.25, 1.0, .35); }
     const cm = quadMesh(cloth, th.W * 1.02, th.W * 1.02 * cloth.h / cloth.w, th.order + 2); cm.position.set(th.foot.x, -th.foot.y + th.W * 1.02 * cloth.h / cloth.w / 2, 0); root.add(cm); th.cloth = cm; th.clothBase = cm.position.y;
     things.push(th); showCover(id);
   }
   zoom = CLOSE_ZOOM; setCamera(cameraFor(toScene(TABLE))); speed = { x: 0, y: 0 };
-  things.forEach((th, i) => land(th, Math.min(i * .01, .45) + (1 - th.foot.y / 960) * .2));
+  things.forEach((th, i) => th.rider ? (th.mesh.visible = true, th.cloth.visible = false) : land(th, Math.min(i * .01, .45) + (1 - th.foot.y / 960) * .2));
   refreshHud(); document.getElementById('loading').style.display = 'none';
-  if (level === 0) toast('Match 3!', 'Tap 3 of the same to clear them');
+  if (level === 0) toast('Sushi belt!', 'Grab 3 alike - some ride the belt');
   history = []; refreshHud();
 }
 const mixTint = d => { const t = (1 - d) * .45; return [lerp(1, .82, t), lerp(1, .86, t), lerp(1, .94, t)]; };
@@ -495,10 +508,21 @@ function tapAt(fx, fy) {
 }
 
 /* ------------------------------------------------------------------ loop */
+let beltAngle = 0;
+function beltTick(dt) {
+  beltAngle += (.16 + level * .005) * dt;
+  for (const th of things) {
+    if (!th.rider || game.taken[th.id]) continue;
+    const r = beltPoint(th.phase + beltAngle), f = toScene(r); th.foot = f; th.baseY = -f.y + th.H / 2; th.shadowBase = -f.y + 2; th.key = r.y;
+    th.mesh.position.set(f.x, th.baseY, 0); th.shadow.position.set(f.x + th.H * .08, th.shadowBase, 0);
+    th.order = 10 + Math.round(r.y * 2); th.mesh.renderOrder = th.order + 1; th.shadow.renderOrder = th.order;
+  }
+}
 function frame(t) {
   const dt = Math.min(.05, (t - now) / 1000); now = t;
   for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; tw.t += dt; if (tw.t < 0) continue; const p = Math.min(1, tw.t / tw.dur); tw.fn(p); if (p >= 1) { tweens.splice(i, 1); tw.done && tw.done(); } }
   if (game && !paused) {
+    if (!ended) beltTick(dt);
     if (timerRunning && !ended && game.timeLimit > 0) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; timerRunning = false; timedOut = true; ended = true; showResult(false, true); } }
     if (game.timeLimit > 0) { const share = clamp(timeLeft / game.timeLimit, 0, 1); hud.timerFill.style.width = Math.max(8, 228 * share) + 'px'; hud.timerFill.style.background = share > .5 ? '#408071' : share > .25 ? '#c9a33a' : '#ad5143'; hud.timerText.textContent = `${Math.floor(timeLeft / 60)}:${String(Math.floor(timeLeft % 60)).padStart(2, '0')}`; }
     if (!pointers.size && (Math.abs(speed.x) + Math.abs(speed.y)) > 5) { setCamera({ x: cam.x + speed.x * dt, y: cam.y + speed.y * dt }); const k = Math.exp(-5 * dt); speed.x *= k; speed.y *= k; }
