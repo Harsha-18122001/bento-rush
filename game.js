@@ -280,7 +280,7 @@ const frameOf = (sx, sy) => ({ x: cam.x + sx * zoom, y: sy * zoom - cam.y }); //
 const sceneOf = (fx, fy) => ({ x: (fx - cam.x) / zoom, y: (fy + cam.y) / zoom });
 async function startLevel(l) {
   level = clamp(l, 0, LEVEL_COUNT - 1); document.getElementById('loading').style.display = 'flex'; document.getElementById('loading').textContent = `Level ${level + 1}…`;
-  hideCard(); game = new Game(level); ended = false; pending = 0; paused = false; timeLeft = game.timeLimit; timerRunning = false; timedOut = false; hints = 3; undos = 3; history = []; shownDecor = 0; started = false; orders = []; nextOrder = 7; if (orderBox) renderOrders(); combo = 0; lastChain = 0; score = 0; bestCombo = 0;
+  hideCard(); game = new Game(level); ended = false; pending = 0; paused = false; timeLeft = game.timeLimit; timerRunning = false; timedOut = false; hints = 3; undos = 3; history = []; shownDecor = 0; clearCritter(); started = false; orders = []; nextOrder = 7; if (orderBox) renderOrders(); combo = 0; lastChain = 0; score = 0; bestCombo = 0;
   // clear
   root.clear(); things = []; clutter = []; decorMeshes = []; wallGroup = new THREE.Group(); root.add(wallGroup); viewHome = null; tweens.length = 0;
   const w = world(level), look = [5, 6, 7][w];
@@ -418,6 +418,32 @@ function orderMatched(kind) {
   }
   if (changed) { renderOrders(); refreshHud(); }
 }
+/* mischief critter */
+let critter = null, nextCritter = 14;
+const CRITTERS = [['🐭', 3.4], ['🐹', 3.6], ['🐌', 6.2]];
+function critterTick(dt) {
+  if (!started || ended || level < 1) return;
+  if (!critter) { nextCritter -= dt; if (nextCritter <= 0) spawnCritter(); return; }
+  const c = critter; c.t += dt; c.x += c.vx * dt; const y = c.y + Math.sin(c.t * 9) * 7;
+  c.el.style.transform = `translate(${c.x - 28}px,${y - 28}px) scaleX(${c.vx > 0 ? -1 : 1}) rotate(${Math.sin(c.t * 14) * 8}deg)`;
+  if ((c.vx > 0 && c.x > 600) || (c.vx < 0 && c.x < -60)) { c.el.remove(); critter = null; nextCritter = 16 + Math.random() * 8; escaped(); }
+}
+function spawnCritter() {
+  const [emoji, dur] = CRITTERS[world(level)], dir = Math.random() < .5 ? 1 : -1, y = FREE_TOP + 90 + Math.random() * (FREE_BOTTOM - FREE_TOP - 190);
+  const e = el('div', 'critter'); e.textContent = emoji; const c = { el: e, x: dir > 0 ? -50 : 590, y, vx: dir * 640 / dur, t: 0 }; critter = c;
+  e.addEventListener('pointerdown', ev => { ev.stopPropagation(); ev.preventDefault(); caught(); });
+  toast('Mischief!', 'Catch it before it escapes'); beep(1500, .06, .05); setTimeout(() => beep(1800, .06, .05), 90);
+}
+function caught() {
+  if (!critter) return; const { x, y } = critter; critter.el.remove(); critter = null; nextCritter = 18 + Math.random() * 8;
+  score += 200; game.freeOldest(); toast('Caught!', '+200 and a tray slot freed'); beep(880, .12, .06); beep(1320, .15, .05); confetti(x, y, 18, 220); refreshHud();
+}
+function escaped() {
+  if (ended) return; const pool = things.filter(t => !game.taken[t.id] && !game.covered[t.id] && t.kind >= 0); let n = 0;
+  while (n < 3 && pool.length) { const t = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; game.covered[t.id] = true; showCover(t.id); punch(t, .25, .3); n++; }
+  if (n) { toast('Mischief!', `${n} items hidden under cloths`); beep(240, .2, .06, 'triangle'); }
+}
+function clearCritter() { if (critter) { critter.el.remove(); critter = null; } nextCritter = 14; }
 function bomb(th) {
   const n = game.freed || 0; score += 150 + n * 40; combo = 0; beep(300, .25, .07, 'sawtooth'); beep(900, .3, .06);
   toast('Golden Bento!', n ? `Tray cleared (${n})` : 'Saved for later'); refreshHud();
@@ -529,7 +555,7 @@ function frame(t) {
   const dt = Math.min(.05, (t - now) / 1000); now = t;
   for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; tw.t += dt; if (tw.t < 0) continue; const p = Math.min(1, tw.t / tw.dur); tw.fn(p); if (p >= 1) { tweens.splice(i, 1); tw.done && tw.done(); } }
   if (game && !paused) {
-    if (!ended) ordersTick(dt);
+    if (!ended) { ordersTick(dt); critterTick(dt); }
     if (timerRunning && !ended && game.timeLimit > 0) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; timerRunning = false; timedOut = true; ended = true; showResult(false, true); } }
     if (game.timeLimit > 0) { const share = clamp(timeLeft / game.timeLimit, 0, 1); hud.timerFill.style.width = Math.max(8, 228 * share) + 'px'; hud.timerFill.style.background = share > .5 ? '#408071' : share > .25 ? '#c9a33a' : '#ad5143'; hud.timerText.textContent = `${Math.floor(timeLeft / 60)}:${String(Math.floor(timeLeft % 60)).padStart(2, '0')}`; }
     if (!pointers.size && (Math.abs(speed.x) + Math.abs(speed.y)) > 5) { setCamera({ x: cam.x + speed.x * dt, y: cam.y + speed.y * dt }); const k = Math.exp(-5 * dt); speed.x *= k; speed.y *= k; }
@@ -547,4 +573,4 @@ resize();
   if (q) await startLevel(Number(q) - 1); else { await startLevel(Math.min(progress, LEVEL_COUNT - 1)); showMenu(); }
   requestAnimationFrame(frame);
 })();
-window.__bento = { get orders() { return orders; }, get root() { return root; }, get game() { return game; }, take, startLevel, things: () => things, get cam() { return cam; }, get zoom() { return zoom; }, get S() { return S; }, get fl() { return frameLeft; }, get ft() { return frameTop; }, tapAt, frameOf, sceneOf };
+window.__bento = { get critter() { return critter; }, spawnCritter, Game, get orders() { return orders; }, get root() { return root; }, get game() { return game; }, take, startLevel, things: () => things, get cam() { return cam; }, get zoom() { return zoom; }, get S() { return S; }, get fl() { return frameLeft; }, get ft() { return frameTop; }, tapAt, frameOf, sceneOf };
