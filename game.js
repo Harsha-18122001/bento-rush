@@ -677,4 +677,4 @@ resize();
   if (q) await startLevel(Number(q) - 1); else { await startLevel(Math.min(progress, LEVEL_COUNT - 1)); showMenu(); }
   requestAnimationFrame(frame);
 })();
-window.__bento = { get critter() { return critter; }, spawnCritter, Game, get orders() { return orders; }, get root() { return root; }, get game() { return game; }, take, startLevel, things: () => things, get cam() { return cam; }, get zoom() { return zoom; }, get S() { return S; }, get fl() { return frameLeft; }, get ft() { return frameTop; }, tapAt, frameOf, sceneOf };
+window.__bento = { get peekMode() { return peekMode; }, lowLeft, get critter() { return critter; }, spawnCritter, Game, get orders() { return orders; }, get root() { return root; }, get game() { return game; }, take, startLevel, things: () => things, get cam() { return cam; }, get zoom() { return zoom; }, get S() { return S; }, get fl() { return frameLeft; }, get ft() { return frameTop; }, tapAt, frameOf, sceneOf };
