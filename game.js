@@ -45,23 +45,30 @@ class Game {
     for (let i = items.length - 1; i > 0; i--) { const j = rint(r, i + 1); [items[i], items[j]] = [items[j], items[i]]; }
     this.items = items; this.taken = items.map(() => false);
     this.covered = items.map(k => k >= 0 && level >= 3 && r() < lerp(.06, .25, (level - 3) / 26) * (isBreather(level) ? .5 : 1));
+    this.link = items.map(() => -1); const pairs = level >= 8 ? Math.min(6, 1 + Math.floor((level - 8) / 4)) : 0, pool = items.map((k, i) => i).filter(i => items[i] >= 0);
+    for (let i = pool.length - 1; i > 0; i--) { const j = rint(r, i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    for (let p = 0; p < pairs && pool.length > 1; p++) { const a = pool.shift(), bi = pool.findIndex(j => items[j] !== items[a]); if (bi < 0) break; const b = pool.splice(bi, 1)[0]; this.link[a] = b; this.link[b] = a; this.covered[a] = this.covered[b] = false; }
     this.timeLimit = level < 6 ? 0 : (14 + items.length * 1.8) * lerp(1, .75, level / (LEVEL_COUNT - 1)) * (isBreather(level) ? 1.25 : 1);
     this.tray = []; this.completed = 0; this.nextGoal = 0; this.goals = [null, null, null]; this.matched = 0; this.nextGoal = this.queue.length;
   }
   newGoal() { if (this.nextGoal >= this.queue.length) return null; const g = this.queue[this.nextGoal++]; return { item: g.item, need: g.need, have: 0 }; }
   get won() { return this.tray.length === 0 && this.taken.every((t, i) => t || this.items[i] < 0); }
-  get lost() { return this.tray.length === TRAY_SIZE; }
-  clone() { const g = Object.create(Game.prototype); g.queue = this.queue; g.items = this.items; g.taken = [...this.taken]; g.covered = [...this.covered]; g.timeLimit = this.timeLimit; g.matched = 0; g.tray = [...this.tray]; g.completed = this.completed; g.nextGoal = this.nextGoal; g.goals = this.goals.map(x => x && { ...x }); return g; }
+  get lost() { return this.tray.length >= TRAY_SIZE; }
+  clone() { const g = Object.create(Game.prototype); g.queue = this.queue; g.items = this.items; g.link = this.link; g.matchedKinds = []; g.taken = [...this.taken]; g.covered = [...this.covered]; g.timeLimit = this.timeLimit; g.matched = 0; g.tray = [...this.tray]; g.completed = this.completed; g.nextGoal = this.nextGoal; g.goals = this.goals.map(x => x && { ...x }); return g; }
   findGoal(item) { return this.goals.findIndex(g => g && g.item === item && g.have < g.need); }
   freeOldest() { return this.tray.length ? this.tray.shift() : null; }
   reveal(id) { if (!this.covered[id] || this.taken[id]) return false; this.covered[id] = false; return true; }
   tryTake(id) {
     if (this.won || this.lost || this.taken[id] || this.covered[id]) return false;
+    this.matchedKinds = []; this.take1(id);
+    const p = this.link ? this.link[id] : -1; if (p >= 0 && !this.taken[p]) this.take1(p);
+    this.matched = this.matchedKinds.length ? 1 : 0; return true;
+  }
+  take1(id) {
     this.taken[id] = true;
-    if (this.items[id] < 0) { this.freed = this.tray.length; this.tray = []; return true; }
-    const k = this.items[id]; this.matched = 0; let at = this.tray.lastIndexOf(k); at = at < 0 ? this.tray.length : at + 1; this.tray.splice(at, 0, k);
-    if (this.tray.filter(x => x === k).length >= 3) { this.tray = this.tray.filter(x => x !== k); this.matched = 1; this.completed++; }
-    return true;
+    if (this.items[id] < 0) { this.freed = this.tray.length; this.tray = []; return; }
+    const k = this.items[id]; let at = this.tray.lastIndexOf(k); at = at < 0 ? this.tray.length : at + 1; this.tray.splice(at, 0, k);
+    if (this.tray.filter(x => x === k).length >= 3) { this.tray = this.tray.filter(x => x !== k); this.matchedKinds.push(k); this.completed++; }
   }
   deliver(item, mayWait) {
     const slot = this.findGoal(item);
@@ -91,12 +98,13 @@ const inEllipse = (c, rx, ry, p) => ((p.x - c.x) / rx) ** 2 + ((p.y - c.y) / ry)
 const toScene = p => V(RO.x + p.x * RS, RO.y + p.y * RS);
 function randomSpot(r, surface) {
   const a = SURFACE_SPOTS[surface], anchor = a[rint(r, a.length)], spot = V(anchor.x + rint(r, 55) - 27, anchor.y + rint(r, 33) - 16);
-  let ok;
-  if (surface === 1) ok = inEllipse(V(TABLE.x, TABLE.y + 20), 111, 38, spot);
-  else if (surface === 2) ok = inside(CABINET_TOP, spot);
-  else if (surface === 3) ok = inside(SOFA_SEAT, spot);
-  else ok = inside(FLOOR, spot) && !inside(CABINET_BASE, spot) && !inside(SOFA_BASE, spot) && !inEllipse(V(465, 1120), 178, 104, spot);
-  return ok ? spot : anchor;
+  return surfaceOk(surface, spot) ? spot : anchor;
+}
+function surfaceOk(surface, spot) {
+  if (surface === 1) return inEllipse(V(TABLE.x, TABLE.y + 20), 111, 38, spot);
+  if (surface === 2) return inside(CABINET_TOP, spot);
+  if (surface === 3) return inside(SOFA_SEAT, spot);
+  return inside(FLOOR, spot) && !inside(CABINET_BASE, spot) && !inside(SOFA_BASE, spot) && !inEllipse(V(465, 1120), 178, 104, spot);
 }
 const DECOR_SLOTS = [[860,560,62],[590,470,74],[330,395,100],[700,610,100],[730,430,66],[560,665,66],[885,700,66],[830,470,52]];
 const DECOR_ORDER = [[9,2,0,7,3,5,1,10],[7,4,5,6,0,2,11,9],[9,10,11,3,4,7,6,2]];
@@ -199,6 +207,8 @@ function quadMesh(sp, w, h, order) {
   m.scale.set(w, h, 1); m.renderOrder = order; return m;
 }
 const shadowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(60,35,25,.6)'); gr.addColorStop(1, 'rgba(60,35,25,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t; })();
+const ribbonTex = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 16; const g = c.getContext('2d'); g.fillStyle = '#7a1620'; g.fillRect(0, 0, 128, 16); g.fillStyle = '#e03a48'; g.fillRect(0, 2, 128, 12); g.fillStyle = '#ff9aa0'; for (let x = -16; x < 140; x += 16) { g.beginPath(); g.moveTo(x, 14); g.lineTo(x + 8, 14); g.lineTo(x + 16, 2); g.lineTo(x + 8, 2); g.fill(); } return new THREE.CanvasTexture(c); })();
+const knotTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#7a1620'; g.beginPath(); g.arc(16, 16, 14, 0, 7); g.fill(); g.fillStyle = '#e03a48'; g.beginPath(); g.arc(16, 16, 11, 0, 7); g.fill(); g.fillStyle = '#ff9aa0'; g.beginPath(); g.arc(12, 12, 4, 0, 7); g.fill(); return new THREE.CanvasTexture(c); })();
 const haloTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(255,225,60,.95)'); gr.addColorStop(1, 'rgba(255,225,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 
 /* ------------------------------------------------------------------ state */
@@ -302,7 +312,7 @@ async function startLevel(l) {
   const lw = 936 * RS, lh = 1664 * RS;
   for (const [n, parent, ord] of [['Wall', wallGroup, 0], ['Floor', root, 2], ['Furn', root, 3]]) { const sp = await loadSprite(`${n}${look}`); const m = quadMesh(sp, lw, lh, ord); m.position.set(RO.x + lw / 2, -(RO.y + lh / 2), 0); parent.add(m); }
   // placement
-  const taken = [], placed = [];
+  const taken = [], placed = [], surfOf = [];
   const depthOf = fy => clamp((fy - toScene(CABINET_TOP[1]).y) / (toScene(FLOOR[4]).y - toScene(CABINET_TOP[1]).y), 0, 1);
   const makeThing = (sp, longest, footP, tappable, key) => {
     const foot = toScene(footP), depth = depthOf(foot.y), scale = longest * lerp(.72, .94, depth) / Math.max(sp.w, sp.h), W = sp.w * scale, H = sp.h * scale;
@@ -320,18 +330,27 @@ async function startLevel(l) {
   for (let id = 0; id < game.items.length; id++) {
     let best = null, bestScore = Infinity, bestSurface = 1; const pref = 1;
     for (let a = 0; a < 40 && bestScore > 0; a++) {
-      const surface = a < 14 || game.items[id] < 0 ? pref : rint(rnd, 4), cand = randomSpot(rnd, surface); let c = surface === pref ? 0 : .35;
-      for (const o of placed) { const d = Math.hypot(o.x - cand.x, o.y - cand.y); if (d < crowd) c += 1 + (crowd - d) / crowd; }
+      const nearId = game.link[id] >= 0 && game.link[id] < id ? game.link[id] : -1;
+      const surface = nearId >= 0 ? surfOf[nearId] : a < 14 || game.items[id] < 0 ? pref : rint(rnd, 4);
+      let cand = null; if (nearId >= 0) { const ang = rnd() * 6.283, d = 52 + rnd() * 40, p = V(placed[nearId].x + Math.cos(ang) * d, placed[nearId].y + Math.sin(ang) * d * .6); if (surfaceOk(surface, p)) cand = p; }
+      if (!cand) cand = randomSpot(rnd, surface); let c = surface === pref ? 0 : .35; if (nearId >= 0) { const dd = Math.hypot(cand.x - placed[nearId].x, cand.y - placed[nearId].y); if (dd < 50) c += 6; else if (dd > 105) c += (dd - 105) / 15; }
+      for (const o of placed) { if (nearId >= 0 && o === placed[nearId]) continue; const d = Math.hypot(o.x - cand.x, o.y - cand.y); if (d < crowd) c += 1 + (crowd - d) / crowd; }
       for (const s of taken) if (Math.hypot(s.x - cand.x, s.y - cand.y) < 40) c += .5;
       if (c < bestScore) { bestScore = c; best = cand; bestSurface = surface; }
     }
-    placed.push(best);
+    placed.push(best); surfOf.push(bestSurface);
     const wildItem = game.items[id] < 0, looks = looksResolved.get(wildItem ? (spare[0] ?? [...goalKinds][0]) : game.items[id]), sp = looks[rint(rnd, looks.length)];
     const key = bestSurface === 1 ? 1169 + (best.y - 1030) * .1 : best.y;
     const th = makeThing(sp, itemSize, best, true, key); th.id = id; th.kind = game.items[id]; if (wildItem) { th.wild = true; th.mesh.material.color.setRGB(1.25, 1.0, .35); const gl = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: haloTex, color: 0xffc83a, transparent: true, depthTest: false, depthWrite: false })); gl.scale.set(th.W * 2.3, th.W * 2.3, 1); gl.position.set(th.foot.x, -th.foot.y + th.H / 2, 0); gl.renderOrder = th.order; root.add(gl); th.glow = gl; }
     const cm = quadMesh(cloth, th.W * 1.02, th.W * 1.02 * cloth.h / cloth.w, th.order + 2); cm.position.set(th.foot.x, -th.foot.y + th.W * 1.02 * cloth.h / cloth.w / 2, 0); root.add(cm); th.cloth = cm; th.clothBase = cm.position.y;
     things.push(th); showCover(id);
   }
+  for (let id = 0; id < game.link.length; id++) { const p = game.link[id]; if (p > id) {
+    const a = things[id], b = things[p], ax = a.foot.x, ay = -(a.foot.y - a.H * .4), bx = b.foot.x, by = -(b.foot.y - b.H * .4), len = Math.hypot(bx - ax, by - ay);
+    const rope = new THREE.Group(), band = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: ribbonTex, transparent: true, depthTest: false, depthWrite: false })), ro = Math.max(a.order, b.order) + 3;
+    band.scale.set(len, 11, 1); band.position.set((ax + bx) / 2, (ay + by) / 2, 0); band.rotation.z = Math.atan2(by - ay, bx - ax); band.renderOrder = ro; rope.add(band);
+    for (const [kx, ky] of [[ax, ay], [bx, by]]) { const kn = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: knotTex, transparent: true, depthTest: false, depthWrite: false })); kn.scale.set(20, 20, 1); kn.position.set(kx, ky, 0); kn.renderOrder = ro + .1; rope.add(kn); }
+    root.add(rope); a.rope = b.rope = rope; a.partner = p; b.partner = id; } }
   zoom = CLOSE_ZOOM; setCamera(cameraFor(toScene(TABLE))); speed = { x: 0, y: 0 };
   things.forEach((th, i) => land(th, Math.min(i * .01, .45) + (1 - th.foot.y / 960) * .2));
   refreshHud(); document.getElementById('loading').style.display = 'none';
@@ -360,8 +379,9 @@ function take(id) {
   started = true; remember();
   if (game.covered[id]) { game.reveal(id); showCover(id); punch(th, .3, .25); beep(520, .08, .04); refreshHud(); return; }
   const isWild = game.items[id] < 0, goal = -1, kk = game.items[id], li = game.tray.lastIndexOf(kk), slot = Math.min(6, li < 0 ? game.tray.length : li + 1), before = game.completed;
-  game.tryTake(id); beep(660, .07, .05);
-  coachNext(); if (isWild) bomb(th); else { chain(game.matched === 1, th); if (game.matched === 1) orderMatched(kk); }
+  const pid = game.link[id], pWas = pid < 0 ? true : game.taken[pid]; game.tryTake(id); beep(660, .07, .05); const pth = pid >= 0 && !pWas ? things[pid] : null;
+  if (th.rope) th.rope.visible = false;
+  coachNext(); if (isWild) bomb(th); else { chain(game.matched === 1, th); for (const mk of game.matchedKinds) orderMatched(mk); }
   // pop the neighbours that were under it
   let popped = 0; for (const o of things) if (o !== th && !game.taken[o.id] && !game.covered[o.id] && Math.hypot(o.foot.x - th.foot.x, o.foot.y - th.foot.y) < 75 && popped < 8) { punch(o, .14, .24); popped++; }
   const completed = game.completed > before && !isWild; if (completed && game.timeLimit > 0) timeLeft = Math.min(game.timeLimit, timeLeft + 3);
@@ -382,6 +402,12 @@ function take(id) {
     if (completed) { beep(880, .16, .06); beep(1175, .2, .05); confetti(TRAY_X + SLOT_SHARE[slot] * TRAY_W, TRAY_TOP + 20); decorate(); }
     if (pending === 0 && !ended && (game.won || game.lost)) finish();
   })();
+  if (pth) {
+    const pk = game.items[pid], pl = game.tray.lastIndexOf(pk), ps = Math.min(6, pl < 0 ? game.tray.length : pl), pf = itemFramePos(pth), psz = pth.W * zoom, ptg = { x: TRAY_X + SLOT_SHARE[ps] * TRAY_W, y: TRAY_TOP + TRAY_H / 2 };
+    pth.mesh.visible = false; pth.shadow.visible = false; pending++; const pfly = el('div', 'fly'); css(pfly, pth.sp.name, psz, psz * pth.sp.h / pth.sp.w); const q0 = performance.now() + 90;
+    (function pstep() { const t = Math.max(0, Math.min(1, (performance.now() - q0) / 380)), e = ease(t), x = lerp(pf.x, ptg.x, e), y = lerp(pf.y, ptg.y, e) - Math.sin(t * Math.PI) * 60, sc = lerp(1, 36 / psz, e);
+      pfly.style.transform = `translate(${x - psz / 2}px,${y - psz * pth.sp.h / pth.sp.w / 2}px) scale(${sc})`; if (t < 1) return requestAnimationFrame(pstep); pfly.remove(); pending--; refreshHud(); if (pending === 0 && !ended && (game.won || game.lost)) finish(); })();
+  }
   refreshHud();
 }
 /* customer orders */
@@ -430,7 +456,7 @@ function showHow(back) {
   card.innerHTML = `<h1>How to play</h1>${HOW.map(([i, t, d]) => `<div class="how"><div class="hi">${i}</div><div><b>${t}</b><br>${d}</div></div>`).join('')}<div class="how"><div class="hi">?</div><div>Stuck? Use the <b>bulb</b> for a hint and the <b>arrow</b> to undo.</div></div><button class="big" id="b1">Got it</button>`;
   document.getElementById('overlay').style.display = 'flex'; document.getElementById('b1').onclick = back;
 }
-const INTROS = { 3: ['cover', '🧺', 'Hidden items', 'Tap a cloth to uncover what is under it. Uncovering is free.'], 4: ['gold', '⭐', 'Golden item', 'Tap the glowing golden item to clear your whole tray.'], 5: ['orders', '📋', 'Customer orders', 'A ticket appears at the top left. Match every item on it before the bar runs out for a bonus.'], 6: ['timer', '⏱', 'Beat the clock', 'Matching adds time. If the bar runs out, the level ends.'], 7: ['critter', '<img src="assets/critter0a.webp" width="120">', 'Mischief maker!', 'Tap the critter before it runs away, or it hides more items.'] };
+const INTROS = { 3: ['cover', '🧺', 'Hidden items', 'Tap a cloth to uncover what is under it. Uncovering is free.'], 4: ['gold', '⭐', 'Golden item', 'Tap the glowing golden item to clear your whole tray.'], 5: ['orders', '📋', 'Customer orders', 'A ticket appears at the top left. Match every item on it before the bar runs out for a bonus.'], 6: ['timer', '⏱', 'Beat the clock', 'Matching adds time. If the bar runs out, the level ends.'], 8: ['link', '🎀', 'Tied together', 'Two items joined by a ribbon travel as a pair. Tap one and both go to the tray, so check you have room.'], 7: ['critter', '<img src="assets/critter0a.webp" width="120">', 'Mischief maker!', 'Tap the critter before it runs away, or it hides more items.'] };
 function intro() {
   const i = INTROS[level]; if (!i || seen(i[0])) return; mark(i[0]); paused = true;
   document.getElementById('card').innerHTML = `<div style="font-size:52px;line-height:1.1">${i[1]}</div><h1 style="font-size:26px">${i[2]}</h1><p>${i[3]}</p><button class="big" id="b1">Got it</button>`;
@@ -547,7 +573,7 @@ function ensureAudio() { try { actx = actx || new (window.AudioContext || window
 function undo() {
   if (pending > 0 || timedOut || undos === 0 || !history.length || game.won) return;
   const h = history.pop(); undos--; game = h.game; timeLeft = h.time; ended = false;
-  things.forEach(th => { const taken = game.taken[th.id]; th.shadow.visible = !taken; if (th.glow) th.glow.visible = !taken; th.mesh.scale.set(th.W, th.H, 1); th.mesh.position.y = th.baseY; th.shadow.position.y = th.shadowBase; th.shadow.scale.x = th.W * .95; showCover(th.id); if (taken) { th.mesh.visible = false; th.cloth.visible = false; } });
+  things.forEach(th => { const taken = game.taken[th.id]; th.shadow.visible = !taken; if (th.glow) th.glow.visible = !taken; if (th.rope) th.rope.visible = !taken && !game.taken[th.partner]; th.mesh.scale.set(th.W, th.H, 1); th.mesh.position.y = th.baseY; th.shadow.position.y = th.shadowBase; th.shadow.scale.x = th.W * .95; showCover(th.id); if (taken) { th.mesh.visible = false; th.cloth.visible = false; } });
   beep(400, .1, .05); refreshHud();
 }
 function hint() {
