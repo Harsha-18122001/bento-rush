@@ -256,11 +256,12 @@ function buildHud() {
     const b = el('div', 'btn', px({ left: TRAY_X + BOOST_SHARE[i] * TRAY_W - bs / 2, top: TRAY_TOP + TRAY_H / 2 - bs / 2, width: bs, height: bs }));
     const pic = sprite(b, name, 0, 0, bs, bs); const badge = el('div', 'badge', px({ left: bs - 14, top: bs - 12 }), b); b.onclick = fn; return { b, pic, badge };
   });
-  hud.peekBtn = el('div', 'btn peekbtn', px({ left: 12, top: 722 })); hud.peekBtn.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" fill="#fff" stroke="#1c3032" stroke-width="1.5"/><circle cx="12" cy="12" r="4.2" fill="#376e60" stroke="#1c3032" stroke-width="1.2"/><circle cx="12" cy="12" r="1.6" fill="#1c3032"/></svg><span class="pbadge"></span><span class="plabel">LOOK UNDER</span>'; hud.peekBtn.onclick = () => togglePeek(); hud.peekBadge = hud.peekBtn.querySelector('.pbadge');
+  hud.peekBtn = el('div', 'btn peekbtn', px({ left: 12, top: 700 })); hud.peekBtn.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" fill="#fff" stroke="#1c3032" stroke-width="1.5"/><circle cx="12" cy="12" r="4.2" fill="#376e60" stroke="#1c3032" stroke-width="1.2"/><circle cx="12" cy="12" r="1.6" fill="#1c3032"/></svg><span class="pbadge"></span><span class="plabel">LOOK UNDER</span>'; hud.peekBtn.onclick = () => togglePeek(); hud.peekBadge = hud.peekBtn.querySelector('.pbadge');
   { const pt = el('div'); pt.id = 'peekText'; pt.textContent = 'Under the table - tap the eye to return'; }
   hud.warn = el('div'); hud.warn.id = 'trayWarn'; frameEl.appendChild(hud.warn);
   const qb = el('div', 'btn qbtn', px({ left: 58, top: 12 })); qb.textContent = '?'; qb.onclick = () => { if (ended || pending) return; showHow(() => { paused = false; hideCard(); }); };
   hud.comboText = el('div'); hud.comboText.id = 'comboText'; frameEl.appendChild(hud.comboText); hud.scoreText = el('div'); hud.scoreText.id = 'scoreText'; frameEl.appendChild(hud.scoreText);
+  [['Hint', 0], ['Undo', 1]].forEach(([t, i]) => { const l = el('div', 'blabel', px({ left: TRAY_X + BOOST_SHARE[i] * TRAY_W - 22, top: TRAY_TOP + TRAY_H + 1, width: 44 })); l.textContent = t; });
   hud.zoomBtn = el('div', 'btn', px({ left: 12, top: 800, width: 54, height: 54 })); hud.zoomImg = sprite(hud.zoomBtn, 'hudZoomOut', 0, 0, 54, 54); hud.zoomBtn.onclick = toggleZoom;
 }
 function refreshHud() {
@@ -275,11 +276,15 @@ function refreshHud() {
   hud.slots.forEach((s, i) => { if (i < game.tray.length) { s.style.display = 'block'; cssFit(s, `i${game.tray[i]}`, 37); const pair = game.tray.filter(x => x === game.tray[i]).length === 2; s.style.filter = pair ? 'drop-shadow(0 0 3px #ff9f1c) drop-shadow(0 0 5px #ff9f1c)' : ''; s.style.boxShadow = pair ? '0 0 0 2px #ff9f1c, 0 0 10px #ffb400' : ''; s.style.borderRadius = '9px'; } else s.style.display = 'none'; });
   { const n = lowLeft(); hud.peekBtn.style.display = n || peekMode ? 'block' : 'none'; hud.peekBadge.textContent = n; hud.peekBtn.classList.toggle('on', peekMode); }
   hud.warn.style.display = game.tray.length >= 5 && !game.won ? 'block' : 'none'; hud.warn.textContent = `Tray ${game.tray.length}/${TRAY_SIZE} - match to clear space!`;
-  hud.comboText.textContent = combo >= 2 ? `COMBO x${combo}` : ''; hud.scoreText.textContent = score ? `★ ${score}` : '';
+  hud.comboText.innerHTML = combo >= 2 ? `COMBO x${combo}<div>match fast for bonus points</div>` : ''; hud.scoreText.textContent = score ? `Score ${score}` : '';
   hud.boost[0].badge.textContent = hints; hud.boost[1].badge.textContent = undos;
   hud.boost[0].pic.style.filter = hints > 0 ? '' : 'grayscale(1) brightness(.7)'; hud.boost[1].pic.style.filter = undos > 0 && history.length ? '' : 'grayscale(1) brightness(.7)';
 }
 let lastZoomIcon = '';
+function floatText(text, x, y, color = '#ffe08a') {
+  const d = el('div', 'floatx'); d.textContent = text; d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.color = color;
+  const t0 = performance.now(); (function st() { const t = (performance.now() - t0) / 900; if (t >= 1) return d.remove(); d.style.transform = `translate(-50%,${-t * 46}px) scale(${1 + Math.sin(Math.min(1, t * 3) * Math.PI) * .2})`; d.style.opacity = t < .6 ? 1 : 1 - (t - .6) / .4; requestAnimationFrame(st); })();
+}
 function toast(text, sub) {
   const t = document.getElementById('toast'); t.innerHTML = `${text}${sub ? `<div style="font-size:18px;color:#fff;margin-top:4px">${sub}</div>` : ''}`; t.style.transition = 'none'; t.style.opacity = 1; t.style.transform = 'translate(-50%,-50%) scale(.6)';
   requestAnimationFrame(() => { t.style.transition = 'opacity .5s .7s, transform .3s'; t.style.transform = 'translate(-50%,-50%) scale(1)'; t.style.opacity = 0; });
@@ -430,7 +435,7 @@ function take(id) {
     if (t < 1) return requestAnimationFrame(step);
     fly.remove(); pending--; refreshHud();
     if (isWild) confetti(target.x, target.y, 26, 300);
-    if (completed) { beep(880, .16, .06); beep(1175, .2, .05); confetti(TRAY_X + SLOT_SHARE[slot] * TRAY_W, TRAY_TOP + 20); decorate(); }
+    if (completed) { floatText('Match!', TRAY_X + SLOT_SHARE[slot] * TRAY_W, TRAY_TOP - 8); beep(880, .16, .06); beep(1175, .2, .05); confetti(TRAY_X + SLOT_SHARE[slot] * TRAY_W, TRAY_TOP + 20); decorate(); }
     if (pending === 0 && !ended && (game.won || game.lost)) finish();
   })();
   if (pth) {
@@ -455,7 +460,7 @@ function renderOrders() {
   if (!orderBox) { orderBox = el('div', 'abs', px({ left: 8, top: 58, width: 200 })); orderBox.id = 'orders'; }
   orderBox.innerHTML = '';
   for (const o of orders) {
-    const card = el('div', 'order', null, orderBox); el('div', 'otitle', null, card).textContent = 'ORDER · match each';
+    const card = el('div', 'order', null, orderBox); el('div', 'otitle', null, card).textContent = 'ORDER · clear each one';
     const row = el('div', 'orow', null, card);
     o.kinds.forEach((k, i) => { const ic = el('div', 'oicon' + (o.done[i] ? ' odone' : ''), null, row); const pic = el('div', '', null, ic); cssFit(pic, `i${k}`, 28); pic.style.margin = '1px auto 0'; if (o.done[i]) el('div', 'ock', null, ic).textContent = '✓'; });
     const bar = el('div', 'obar', null, card); o.bar = el('div', 'ofill', null, bar);
@@ -584,7 +589,7 @@ function stars() { return Math.min(3, 1 + (score >= game.items.length * 38 ? 1 :
 function starsOld() { return hints === 3 && undos === 3 ? 3 : hints + undos >= 4 ? 2 : 1; }
 function showResult(won, timeUp) {
   const card = document.getElementById('card'); const next = (level + 1) % LEVEL_COUNT;
-  if (won) card.innerHTML = `<h1>Room tidied!</h1><p>Score ${score} · best combo x${bestCombo}</p><div id="stars">${'★'.repeat(stars())}<span style="opacity:.3">${'★'.repeat(3 - stars())}</span></div><button class="big" id="b1">Next level</button><button class="big ghost" id="b3">Levels</button>`;
+  if (won) card.innerHTML = `<h1>Room tidied!</h1><p>Score ${score} · best combo x${bestCombo}</p><p style="font-size:13px;opacity:.7;margin-top:-6px">Stars: high score and few hints/undos used</p><div id="stars">${'★'.repeat(stars())}<span style="opacity:.3">${'★'.repeat(3 - stars())}</span></div><button class="big" id="b1">Next level</button><button class="big ghost" id="b3">Levels</button>`;
   else card.innerHTML = `<h1>${timeUp ? "Time's up!" : 'Tray full!'}</h1><p>${timeUp ? 'Clear goals to win time back' : 'Undo your last move, or start again'}</p>${timeUp || !history.length ? '' : '<button class="big alt" id="b2">Undo</button>'}<button class="big" id="b1">Retry</button><button class="big ghost" id="b3">Levels</button>`;
   document.getElementById('overlay').style.display = 'flex';
   document.getElementById('b1').onclick = () => startLevel(won ? next : level);
