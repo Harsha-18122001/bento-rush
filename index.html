@@ -29,6 +29,12 @@
   .qbtn{width:30px;height:30px;border-radius:50%;background:#376e60;border:2px solid #fff;color:#fff;font-weight:900;font-size:18px;line-height:27px;text-align:center;box-shadow:0 2px 0 #1c3032}
   .how{display:flex;gap:12px;align-items:center;text-align:left;margin:9px 0;font-size:15px}
   .hi{flex:0 0 38px;height:38px;border-radius:50%;background:#376e60;border:2px solid #c6a578;font-size:20px;font-weight:900;line-height:34px;text-align:center}
+  .peekbtn{width:54px;height:54px;border-radius:50%;background:#376e60;border:3px solid #fff;box-shadow:0 3px 0 #1c3032;display:flex;align-items:center;justify-content:center}
+  .peekbtn.on{background:#c98a2b}
+  .peekbtn .pbadge{position:absolute;right:-6px;top:-6px;min-width:20px;height:20px;border-radius:10px;background:#e5484d;color:#fff;font-size:12px;font-weight:800;text-align:center;line-height:20px;border:1px solid #fff5}
+  .peekbtn .plabel{position:absolute;left:-6px;width:66px;top:57px;text-align:center;font-size:9px;font-weight:900;letter-spacing:.5px;color:#fff;text-shadow:0 0 3px #294749,0 0 3px #294749}
+  #peekShade{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 55%,#0000 35%,#0a1a2cbb 100%);z-index:0}
+  #peekText{position:absolute;left:50%;top:66px;transform:translateX(-50%);background:#c98a2b;color:#fff;border:2px solid #fff;border-radius:14px;padding:6px 14px;font-weight:800;font-size:15px;z-index:6;pointer-events:none;white-space:nowrap;display:none}
   #orders{pointer-events:none;z-index:5}
   .order{background:#fff8e6;border:2px solid #c98a2b;border-radius:10px;padding:3px 6px 5px;margin-bottom:5px;box-shadow:0 2px 0 #7a4a10;width:max-content;animation:oin .3s}
   .otitle{font-size:9px;font-weight:900;letter-spacing:1.5px;color:#a0661a;text-align:center}
@@ -61,6 +67,7 @@
 <canvas id="gl"></canvas>
 <div id="frame"></div>
 <div id="toast"></div>
+<div id="peekShade"></div>
 <div id="overlay"><div id="card"></div></div>
 <div id="loading">Loading Bento Rush…</div>
 <script type="module" src="game.js"></script>

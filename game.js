@@ -91,7 +91,8 @@ const SURFACE_SPOTS = [
   [V(184,1116),V(303,1128),V(267,1174),V(360,1274),V(468,1324),V(595,1251),V(697,1188),V(769,1119)],
   [V(TABLE.x-70,TABLE.y+11),V(TABLE.x,TABLE.y+34),V(TABLE.x+75,TABLE.y+15),V(TABLE.x+28,TABLE.y-11)],
   [V(150,881),V(224,855),V(295,825),V(348,803)],
-  [V(567,870),V(638,897),V(721,926),V(770,925)]];
+  [V(567,870),V(638,897),V(721,926),V(770,925)],
+  [V(390,1186),V(465,1200),V(540,1186)]];
 const OUTLINE = [V(10,505),V(468,262),V(925,505),V(925,1205),V(468,1473),V(10,1205)];
 const inside = (shape, p) => { let ins = false; for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) if ((shape[i].y > p.y) !== (shape[j].y > p.y) && p.x < (shape[j].x - shape[i].x) * (p.y - shape[i].y) / (shape[j].y - shape[i].y) + shape[i].x) ins = !ins; return ins; };
 const inEllipse = (c, rx, ry, p) => ((p.x - c.x) / rx) ** 2 + ((p.y - c.y) / ry) ** 2 <= 1;
@@ -101,6 +102,7 @@ function randomSpot(r, surface) {
   return surfaceOk(surface, spot) ? spot : anchor;
 }
 function surfaceOk(surface, spot) {
+  if (surface === 4) return inEllipse(V(465, 1192), 130, 38, spot);
   if (surface === 1) return inEllipse(V(TABLE.x, TABLE.y + 20), 111, 38, spot);
   if (surface === 2) return inside(CABINET_TOP, spot);
   if (surface === 3) return inside(SOFA_SEAT, spot);
@@ -254,6 +256,8 @@ function buildHud() {
     const b = el('div', 'btn', px({ left: TRAY_X + BOOST_SHARE[i] * TRAY_W - bs / 2, top: TRAY_TOP + TRAY_H / 2 - bs / 2, width: bs, height: bs }));
     const pic = sprite(b, name, 0, 0, bs, bs); const badge = el('div', 'badge', px({ left: bs - 14, top: bs - 12 }), b); b.onclick = fn; return { b, pic, badge };
   });
+  hud.peekBtn = el('div', 'btn peekbtn', px({ left: 12, top: 722 })); hud.peekBtn.innerHTML = '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" fill="#fff" stroke="#1c3032" stroke-width="1.5"/><circle cx="12" cy="12" r="4.2" fill="#376e60" stroke="#1c3032" stroke-width="1.2"/><circle cx="12" cy="12" r="1.6" fill="#1c3032"/></svg><span class="pbadge"></span><span class="plabel">LOOK UNDER</span>'; hud.peekBtn.onclick = () => togglePeek(); hud.peekBadge = hud.peekBtn.querySelector('.pbadge');
+  { const pt = el('div'); pt.id = 'peekText'; pt.textContent = 'Under the table - tap the eye to return'; }
   hud.warn = el('div'); hud.warn.id = 'trayWarn'; frameEl.appendChild(hud.warn);
   const qb = el('div', 'btn qbtn', px({ left: 58, top: 12 })); qb.textContent = '?'; qb.onclick = () => { if (ended || pending) return; showHow(() => { paused = false; hideCard(); }); };
   hud.comboText = el('div'); hud.comboText.id = 'comboText'; frameEl.appendChild(hud.comboText); hud.scoreText = el('div'); hud.scoreText.id = 'scoreText'; frameEl.appendChild(hud.scoreText);
@@ -269,6 +273,7 @@ function refreshHud() {
     if (open && g) { b.count.textContent = `${g.have}/${g.need}`; b.label.textContent = NAMES[g.item]; }
   });
   hud.slots.forEach((s, i) => { if (i < game.tray.length) { s.style.display = 'block'; cssFit(s, `i${game.tray[i]}`, 37); const pair = game.tray.filter(x => x === game.tray[i]).length === 2; s.style.filter = pair ? 'drop-shadow(0 0 3px #ff9f1c) drop-shadow(0 0 5px #ff9f1c)' : ''; s.style.boxShadow = pair ? '0 0 0 2px #ff9f1c, 0 0 10px #ffb400' : ''; s.style.borderRadius = '9px'; } else s.style.display = 'none'; });
+  { const n = lowLeft(); hud.peekBtn.style.display = n || peekMode ? 'block' : 'none'; hud.peekBadge.textContent = n; hud.peekBtn.classList.toggle('on', peekMode); }
   hud.warn.style.display = game.tray.length >= 5 && !game.won ? 'block' : 'none'; hud.warn.textContent = `Tray ${game.tray.length}/${TRAY_SIZE} - match to clear space!`;
   hud.comboText.textContent = combo >= 2 ? `COMBO x${combo}` : ''; hud.scoreText.textContent = score ? `★ ${score}` : '';
   hud.boost[0].badge.textContent = hints; hud.boost[1].badge.textContent = undos;
@@ -310,8 +315,12 @@ async function startLevel(l) {
   for (const k of [...goalKinds, ...clutterKinds]) looksResolved.set(k, (await Promise.all(['', 'v1', 'v2'].map(s => loadSprite(`i${k}${s}`)))).filter(Boolean));
   // room layers
   const lw = 936 * RS, lh = 1664 * RS;
-  for (const [n, parent, ord] of [['Wall', wallGroup, 0], ['Floor', root, 2], ['Furn', root, 3]]) { const sp = await loadSprite(`${n}${look}`); const m = quadMesh(sp, lw, lh, ord); m.position.set(RO.x + lw / 2, -(RO.y + lh / 2), 0); parent.add(m); }
+  for (const [n, parent, ord] of [['Wall', wallGroup, 0], ['Floor', root, 2], ['Furn', root, 3]]) { const sp = await loadSprite(`${n}${look}`); const m = quadMesh(sp, lw, lh, ord); m.position.set(RO.x + lw / 2, -(RO.y + lh / 2), 0); parent.add(m); if (n === 'Furn') furnMesh = m; }
   // placement
+  peekMode = false; peekP = 0; peekSaved = null;
+  const lowN = level >= 9 ? Math.min(9, 2 + Math.floor((level - 9) / 3)) : 0, lowPool = game.items.map((k, i) => i).filter(i => game.items[i] >= 0 && game.link[i] < 0);
+  for (let i = lowPool.length - 1; i > 0; i--) { const j = rint(rnd, i + 1); [lowPool[i], lowPool[j]] = [lowPool[j], lowPool[i]]; }
+  const lowSet = new Set(lowPool.slice(0, lowN)); lowSet.forEach(i => { game.covered[i] = false; });
   const taken = [], placed = [], surfOf = [];
   const depthOf = fy => clamp((fy - toScene(CABINET_TOP[1]).y) / (toScene(FLOOR[4]).y - toScene(CABINET_TOP[1]).y), 0, 1);
   const makeThing = (sp, longest, footP, tappable, key) => {
@@ -331,7 +340,7 @@ async function startLevel(l) {
     let best = null, bestScore = Infinity, bestSurface = 1; const pref = 1;
     for (let a = 0; a < 40 && bestScore > 0; a++) {
       const nearId = game.link[id] >= 0 && game.link[id] < id ? game.link[id] : -1;
-      const surface = nearId >= 0 ? surfOf[nearId] : a < 14 || game.items[id] < 0 ? pref : rint(rnd, 4);
+      const surface = nearId >= 0 ? surfOf[nearId] : lowSet.has(id) ? 4 : a < 14 || game.items[id] < 0 ? pref : rint(rnd, 4);
       let cand = null; if (nearId >= 0) { const ang = rnd() * 6.283, d = 52 + rnd() * 40, p = V(placed[nearId].x + Math.cos(ang) * d, placed[nearId].y + Math.sin(ang) * d * .6); if (surfaceOk(surface, p)) cand = p; }
       if (!cand) cand = randomSpot(rnd, surface); let c = surface === pref ? 0 : .35; if (nearId >= 0) { const dd = Math.hypot(cand.x - placed[nearId].x, cand.y - placed[nearId].y); if (dd < 50) c += 6; else if (dd > 105) c += (dd - 105) / 15; }
       for (const o of placed) { if (nearId >= 0 && o === placed[nearId]) continue; const d = Math.hypot(o.x - cand.x, o.y - cand.y); if (d < crowd) c += 1 + (crowd - d) / crowd; }
@@ -341,7 +350,7 @@ async function startLevel(l) {
     placed.push(best); surfOf.push(bestSurface);
     const wildItem = game.items[id] < 0, looks = looksResolved.get(wildItem ? (spare[0] ?? [...goalKinds][0]) : game.items[id]), sp = looks[rint(rnd, looks.length)];
     const key = bestSurface === 1 ? 1169 + (best.y - 1030) * .1 : best.y;
-    const th = makeThing(sp, itemSize, best, true, key); th.id = id; th.kind = game.items[id]; if (wildItem) { th.wild = true; th.mesh.material.color.setRGB(1.25, 1.0, .35); const gl = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: haloTex, color: 0xffc83a, transparent: true, depthTest: false, depthWrite: false })); gl.scale.set(th.W * 2.3, th.W * 2.3, 1); gl.position.set(th.foot.x, -th.foot.y + th.H / 2, 0); gl.renderOrder = th.order; root.add(gl); th.glow = gl; }
+    const th = makeThing(sp, itemSize, best, true, key); th.id = id; th.kind = game.items[id]; if (lowSet.has(id)) th.low = true; if (wildItem) { th.wild = true; th.mesh.material.color.setRGB(1.25, 1.0, .35); const gl = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: haloTex, color: 0xffc83a, transparent: true, depthTest: false, depthWrite: false })); gl.scale.set(th.W * 2.3, th.W * 2.3, 1); gl.position.set(th.foot.x, -th.foot.y + th.H / 2, 0); gl.renderOrder = th.order; root.add(gl); th.glow = gl; }
     const cm = quadMesh(cloth, th.W * 1.02, th.W * 1.02 * cloth.h / cloth.w, th.order + 2); cm.position.set(th.foot.x, -th.foot.y + th.W * 1.02 * cloth.h / cloth.w / 2, 0); root.add(cm); th.cloth = cm; th.clothBase = cm.position.y;
     things.push(th); showCover(id);
   }
@@ -353,12 +362,33 @@ async function startLevel(l) {
     root.add(rope); a.rope = b.rope = rope; a.partner = p; b.partner = id; } }
   zoom = CLOSE_ZOOM; setCamera(cameraFor(toScene(TABLE))); speed = { x: 0, y: 0 };
   things.forEach((th, i) => land(th, Math.min(i * .01, .45) + (1 - th.foot.y / 960) * .2));
-  refreshHud(); document.getElementById('loading').style.display = 'none';
+  applyPeek(0); refreshHud(); document.getElementById('loading').style.display = 'none';
   coach.done = !(level === 0 && !seen('tut')); coach.halo = null; coach.target = null; coachSay(''); if (!coach.done) setTimeout(coachNext, 900); setTimeout(intro, 500);
   history = []; refreshHud();
 }
 const mixTint = d => { const t = (1 - d) * .45; return [lerp(1, .82, t), lerp(1, .86, t), lerp(1, .94, t)]; };
-function showCover(id) { const th = things[id], c = game.covered[id]; th.mesh.visible = !c; th.cloth.visible = c; }
+function showCover(id) { const th = things[id], c = game.covered[id], v = th.low ? peekP > .02 : true; th.mesh.visible = !c && v; th.cloth.visible = c && v; }
+/* look-under view */
+let peekMode = false, peekP = 0, peekSaved = null, furnMesh = null;
+const lowLeft = () => things.filter(t => t.low && !game.taken[t.id]).length;
+function applyPeek(p) {
+  peekP = p; if (furnMesh) furnMesh.material.opacity = 1 - .8 * p;
+  for (const th of things) {
+    if (game.taken[th.id]) continue; const a = th.low ? p : 1 - .78 * p, v = th.low ? p > .02 : true;
+    th.mesh.material.opacity = a; th.cloth.material.opacity = a; th.shadow.material.opacity = a; th.shadow.visible = v; showCover(th.id);
+  }
+  for (const th of clutter) { const a = 1 - .85 * p; th.mesh.material.opacity = a; th.shadow.material.opacity = a; }
+  document.getElementById('peekShade').style.opacity = p;
+}
+function togglePeek(force) {
+  if (ended || paused || pending) return; const on = force === undefined ? !peekMode : force; if (on === peekMode || (on && !lowLeft())) return; peekMode = on;
+  if (on) peekSaved = { cam: { ...cam }, zoom };
+  const from = { cam: { ...cam }, zoom, p: peekP }, tz = 2.6, pt = toScene(V(468, 1170));
+  const to = on ? { cam: { x: 270 - pt.x * tz, y: pt.y * tz - (FREE_TOP + FREE_BOTTOM) / 2 }, zoom: tz } : peekSaved || { cam: { ...cam }, zoom };
+  beep(on ? 500 : 420, .12, .05);
+  tween(.55, q => { const e = ease(q); zoom = lerp(from.zoom, to.zoom, e); cam = clampCamera({ x: lerp(from.cam.x, to.cam.x, e), y: lerp(from.cam.y, to.cam.y, e) }); updateCamera(); applyPeek(lerp(from.p, on ? 1 : 0, e)); });
+  document.getElementById('peekText').style.display = on ? 'block' : 'none'; refreshHud();
+}
 function land(th, delay) {
   th.mesh.position.y = th.baseY + 400; th.cloth.position.y = th.clothBase + 400; th.shadow.scale.x = 0;
   tween(.32, p => { const t = p; th.mesh.position.y = th.baseY + (1 - t * t) * 150; th.shadow.position.y = th.shadowBase; th.shadow.scale.x = th.W * .95 * lerp(.35, 1, t * t); th.cloth.position.y = th.clothBase + (th.mesh.position.y - th.baseY); }, () => {
@@ -381,6 +411,7 @@ function take(id) {
   const isWild = game.items[id] < 0, goal = -1, kk = game.items[id], li = game.tray.lastIndexOf(kk), slot = Math.min(6, li < 0 ? game.tray.length : li + 1), before = game.completed;
   const pid = game.link[id], pWas = pid < 0 ? true : game.taken[pid]; game.tryTake(id); beep(660, .07, .05); const pth = pid >= 0 && !pWas ? things[pid] : null;
   if (th.rope) th.rope.visible = false;
+  if (peekMode && th.low && lowLeft() === 0) setTimeout(() => togglePeek(false), 500);
   coachNext(); if (isWild) bomb(th); else { chain(game.matched === 1, th); for (const mk of game.matchedKinds) orderMatched(mk); }
   // pop the neighbours that were under it
   let popped = 0; for (const o of things) if (o !== th && !game.taken[o.id] && !game.covered[o.id] && Math.hypot(o.foot.x - th.foot.x, o.foot.y - th.foot.y) < 75 && popped < 8) { punch(o, .14, .24); popped++; }
@@ -456,7 +487,8 @@ function showHow(back) {
   card.innerHTML = `<h1>How to play</h1>${HOW.map(([i, t, d]) => `<div class="how"><div class="hi">${i}</div><div><b>${t}</b><br>${d}</div></div>`).join('')}<div class="how"><div class="hi">?</div><div>Stuck? Use the <b>bulb</b> for a hint and the <b>arrow</b> to undo.</div></div><button class="big" id="b1">Got it</button>`;
   document.getElementById('overlay').style.display = 'flex'; document.getElementById('b1').onclick = back;
 }
-const INTROS = { 3: ['cover', '🧺', 'Hidden items', 'Tap a cloth to uncover what is under it. Uncovering is free.'], 4: ['gold', '⭐', 'Golden item', 'Tap the glowing golden item to clear your whole tray.'], 5: ['orders', '📋', 'Customer orders', 'A ticket appears at the top left. Match every item on it before the bar runs out for a bonus.'], 6: ['timer', '⏱', 'Beat the clock', 'Matching adds time. If the bar runs out, the level ends.'], 8: ['link', '🎀', 'Tied together', 'Two items joined by a ribbon travel as a pair. Tap one and both go to the tray, so check you have room.'], 7: ['critter', '<img src="assets/critter0a.webp" width="120">', 'Mischief maker!', 'Tap the critter before it runs away, or it hides more items.'] };
+const INTROS = { 3: ['cover', '🧺', 'Hidden items', 'Tap a cloth to uncover what is under it. Uncovering is free.'], 4: ['gold', '⭐', 'Golden item', 'Tap the glowing golden item to clear your whole tray.'], 5: ['orders', '📋', 'Customer orders', 'A ticket appears at the top left. Match every item on it before the bar runs out for a bonus.'], 6: ['timer', '⏱', 'Beat the clock', 'Matching adds time. If the bar runs out, the level ends.'], 9: ['peek', '👁', 'Look under', 'Some items hide under the table. Tap the eye button to look down there, grab them, then tap it again to come back.'],
+  8: ['link', '🎀', 'Tied together', 'Two items joined by a ribbon travel as a pair. Tap one and both go to the tray, so check you have room.'], 7: ['critter', '<img src="assets/critter0a.webp" width="120">', 'Mischief maker!', 'Tap the critter before it runs away, or it hides more items.'] };
 function intro() {
   const i = INTROS[level]; if (!i || seen(i[0])) return; mark(i[0]); paused = true;
   document.getElementById('card').innerHTML = `<div style="font-size:52px;line-height:1.1">${i[1]}</div><h1 style="font-size:26px">${i[2]}</h1><p>${i[3]}</p><button class="big" id="b1">Got it</button>`;
@@ -579,8 +611,8 @@ function undo() {
 function hint() {
   if (pending > 0 || ended || hints === 0 || game.won || game.lost) return;
   let best = null;
-  for (let pass = 0; pass < 2 && !best; pass++) for (const th of things) if (!game.taken[th.id] && game.covered[th.id] === (pass === 1) && th.kind >= 0 && (!best || game.tray.filter(x => x === th.kind).length * 1e4 + th.key > game.tray.filter(x => x === best.kind).length * 1e4 + best.key)) best = th;
-  if (!best) return; hints--; timerRunning = game.timeLimit > 0; refreshHud();
+  for (let pass = 0; pass < 2 && !best; pass++) for (const th of things) if (!game.taken[th.id] && !!th.low === peekMode && game.covered[th.id] === (pass === 1) && th.kind >= 0 && (!best || game.tray.filter(x => x === th.kind).length * 1e4 + th.key > game.tray.filter(x => x === best.kind).length * 1e4 + best.key)) best = th;
+  if (!best) { if (!peekMode && lowLeft()) togglePeek(true); return; } hints--; timerRunning = game.timeLimit > 0; refreshHud();
   panTo({ x: best.foot.x, y: best.foot.y }, .45);
   const halo = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthTest: false, depthWrite: false })); halo.scale.set(best.W * 1.9, best.W * 1.9, 1); halo.position.set(best.foot.x, -best.foot.y + best.H / 2, 0); halo.renderOrder = best.order + 1; root.add(halo);
   tween(2.4, p => { const pulse = 1 + Math.abs(Math.sin(p * 2.4 * 5)) * .18; halo.scale.set(best.W * 1.9 * pulse, best.W * 1.9 * pulse, 1); }, () => root.remove(halo));
@@ -611,7 +643,7 @@ canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); ta
 canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAbout(zoom * Math.pow(1.0015, -e.deltaY), (e.clientX - frameLeft) / S, (e.clientY - frameTop) / S); }, { passive: false });
 addEventListener('keydown', e => { if (e.key === 'h') hint(); if (e.key === 'u') undo(); });
 function tapAt(fx, fy) {
-  if (!game || ended) return; const p = sceneOf(fx, fy); const list = [...things].filter(t => !game.taken[t.id]).sort((a, b) => b.order - a.order);
+  if (!game || ended) return; const p = sceneOf(fx, fy); const list = [...things].filter(t => !game.taken[t.id] && !!t.low === peekMode).sort((a, b) => b.order - a.order);
   for (const th of list) {
     const x0 = th.foot.x - th.W / 2, y0 = th.foot.y - th.H, u = (p.x - x0) / th.W, v = (p.y - y0) / th.H; if (u < 0 || u > 1 || v < 0 || v > 1) continue;
     const m = th.sp.mask; let hit = false; const cx = Math.floor(u * 39), cy = Math.floor(v * 39);
