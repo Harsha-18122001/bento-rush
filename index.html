@@ -21,6 +21,15 @@
   #timer{position:absolute;left:150px;top:24px;width:240px;height:22px;border-radius:6px;background:#253f42;border:2px solid #1c3032;display:none}
   #comboText{position:absolute;left:150px;top:812px;width:240px;text-align:center;font-size:26px;font-weight:900;color:#ffd35a;text-shadow:0 2px 0 #7a4a10,0 0 6px #000a;pointer-events:none}
   #scoreText{position:absolute;left:380px;top:12px;width:100px;text-align:right;font-size:14px;font-weight:800;color:#ffd35a;text-shadow:0 0 3px #294749;pointer-events:none}
+  #orders{pointer-events:none;z-index:5}
+  .order{background:#fff8e6;border:2px solid #c98a2b;border-radius:10px;padding:3px 6px 5px;margin-bottom:5px;box-shadow:0 2px 0 #7a4a10;width:max-content;animation:oin .3s}
+  .otitle{font-size:9px;font-weight:900;letter-spacing:1.5px;color:#a0661a;text-align:center}
+  .orow{display:flex;gap:5px}
+  .oicon{position:relative;width:34px;height:34px;background:#fff;border:1px solid #e3c88f;border-radius:7px;text-align:center}
+  .oicon .ock{position:absolute;inset:0;background:#2e9e5acc;color:#fff;font-size:22px;font-weight:900;line-height:34px;border-radius:6px}
+  .obar{height:4px;background:#e8d3a6;border-radius:3px;margin-top:4px;overflow:hidden}
+  .ofill{height:100%;background:#e5484d}
+  @keyframes oin{from{transform:translateX(-30px);opacity:0}to{transform:none;opacity:1}}
   #timerFill{position:absolute;left:5px;top:4px;height:10px;border-radius:4px;background:#408071}
   #timerText{position:absolute;left:0;top:0;width:100%;text-align:center;color:#fff;font-weight:800;font-size:13px;line-height:18px}
   .fly{position:absolute;pointer-events:none;will-change:transform}

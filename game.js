@@ -98,8 +98,6 @@ function randomSpot(r, surface) {
   else ok = inside(FLOOR, spot) && !inside(CABINET_BASE, spot) && !inside(SOFA_BASE, spot) && !inEllipse(V(465, 1120), 178, 104, spot);
   return ok ? spot : anchor;
 }
-const BELT = { c: V(468, 1195), rx: 280, ry: 92, w: 36 };
-const beltPoint = th => V(BELT.c.x + BELT.rx * Math.cos(th), BELT.c.y + BELT.ry * Math.sin(th));
 const DECOR_SLOTS = [[860,560,62],[590,470,74],[330,395,100],[700,610,100],[730,430,66],[560,665,66],[885,700,66],[830,470,52]];
 const DECOR_ORDER = [[9,2,0,7,3,5,1,10],[7,4,5,6,0,2,11,9],[9,10,11,3,4,7,6,2]];
 const DECOR_PREFIX = ['d', 'b', 'g'];
@@ -205,7 +203,7 @@ const haloTex = (() => { const c = document.createElement('canvas'); c.width = c
 
 /* ------------------------------------------------------------------ state */
 let game = null, level = 0, wallGroup = null, things = [], clutter = [], decorMeshes = [], shownDecor = 0;
-let pending = 0, ended = false, paused = false, timeLeft = 0, timerRunning = false, timedOut = false, hints = 3, undos = 3, history = [], combo = 0, lastChain = 0, score = 0, bestCombo = 0, rush = { slot: -1, ref: null, end: 0, next: 0 };
+let pending = 0, ended = false, paused = false, timeLeft = 0, timerRunning = false, timedOut = false, hints = 3, undos = 3, history = [], combo = 0, lastChain = 0, score = 0, bestCombo = 0;
 const tweens = []; let now = performance.now();
 const tween = (dur, fn, done, delay = 0) => tweens.push({ t: -delay, dur, fn, done });
 const ease = t => t * t * (3 - 2 * t);
@@ -282,7 +280,7 @@ const frameOf = (sx, sy) => ({ x: cam.x + sx * zoom, y: sy * zoom - cam.y }); //
 const sceneOf = (fx, fy) => ({ x: (fx - cam.x) / zoom, y: (fy + cam.y) / zoom });
 async function startLevel(l) {
   level = clamp(l, 0, LEVEL_COUNT - 1); document.getElementById('loading').style.display = 'flex'; document.getElementById('loading').textContent = `Level ${level + 1}…`;
-  hideCard(); game = new Game(level); ended = false; pending = 0; paused = false; timeLeft = game.timeLimit; timerRunning = false; timedOut = false; hints = 3; undos = 3; history = []; shownDecor = 0; rush = { slot: -1, ref: null, end: 0, next: performance.now() + 12000 }; combo = 0; lastChain = 0; score = 0; bestCombo = 0;
+  hideCard(); game = new Game(level); ended = false; pending = 0; paused = false; timeLeft = game.timeLimit; timerRunning = false; timedOut = false; hints = 3; undos = 3; history = []; shownDecor = 0; started = false; orders = []; nextOrder = 7; if (orderBox) renderOrders(); combo = 0; lastChain = 0; score = 0; bestCombo = 0;
   // clear
   root.clear(); things = []; clutter = []; decorMeshes = []; wallGroup = new THREE.Group(); root.add(wallGroup); viewHome = null; tweens.length = 0;
   const w = world(level), look = [5, 6, 7][w];
@@ -300,18 +298,6 @@ async function startLevel(l) {
   // room layers
   const lw = 936 * RS, lh = 1664 * RS;
   for (const [n, parent, ord] of [['Wall', wallGroup, 0], ['Floor', root, 2], ['Furn', root, 3]]) { const sp = await loadSprite(`${n}${look}`); const m = quadMesh(sp, lw, lh, ord); m.position.set(RO.x + lw / 2, -(RO.y + lh / 2), 0); parent.add(m); }
-  // sushi belt
-  const cv = document.createElement('canvas'), ow = BELT.rx + BELT.w, oh = BELT.ry + BELT.w * .6; cv.width = 1024; cv.height = Math.round(1024 * oh / ow); const g2 = cv.getContext('2d'), kx = 512 / ow, ky = cv.height / 2 / oh;
-  const ell = (rx, ry, col) => { g2.beginPath(); g2.ellipse(512, cv.height / 2, rx * kx, ry * ky, 0, 0, 7); g2.fillStyle = col; g2.fill(); };
-  const O = [BELT.rx + BELT.w, BELT.ry + BELT.w * .6], I = [BELT.rx - BELT.w, BELT.ry - BELT.w * .6];
-  ell(O[0], O[1], '#ff9f1c'); ell(O[0] - 16, O[1] - 10, '#1d2a3a'); ell(I[0] + 16, I[1] + 10, '#ff9f1c'); ell(I[0] + 32, I[1] + 20, '#1d2a3a');
-  g2.globalCompositeOperation = 'destination-out'; ell(I[0] + 32, I[1] + 20, '#000'); g2.globalCompositeOperation = 'source-over';
-  const belt = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, depthWrite: false })); const bc = toScene(BELT.c);
-  belt.scale.set(2 * ow * RS, 2 * oh * RS, 1); belt.position.set(bc.x, -bc.y, 0); belt.renderOrder = 3.5; root.add(belt);
-  const dc = document.createElement('canvas'); dc.width = 64; dc.height = 32; const dg = dc.getContext('2d'); dg.fillStyle = '#ffffffd0'; dg.beginPath(); dg.moveTo(6, 4); dg.lineTo(40, 4); dg.lineTo(58, 16); dg.lineTo(40, 28); dg.lineTo(6, 28); dg.lineTo(24, 16); dg.fill();
-  const dtex = new THREE.CanvasTexture(dc); beltDashes = Array.from({ length: 34 }, (_, i) => { const m = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: dtex, transparent: true, opacity: .75, depthTest: false, depthWrite: false })); m.scale.set(26, 13, 1); m.renderOrder = 3.6; root.add(m); return m; });
-  const riderN = Math.min(12, Math.max(4, Math.round(game.items.length * .3))), ids = game.items.map((_, i) => i); for (let i = ids.length - 1; i > 0; i--) { const j = rint(rnd, i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-  const riderPhase = new Map(ids.slice(0, riderN).map((id, i) => [id, i / riderN * Math.PI * 2]));
   // placement
   const taken = [], placed = [];
   const depthOf = fy => clamp((fy - toScene(CABINET_TOP[1]).y) / (toScene(FLOOR[4]).y - toScene(CABINET_TOP[1]).y), 0, 1);
@@ -329,26 +315,24 @@ async function startLevel(l) {
   }
   const cloth = texCache.get('cloth') && await loadSprite('cloth');
   for (let id = 0; id < game.items.length; id++) {
-    let best = null, bestScore = Infinity, bestSurface = 1; const pref = 1, rider = riderPhase.has(id);
-    if (rider) { best = beltPoint(riderPhase.get(id)); bestSurface = 0; bestScore = 0; }
+    let best = null, bestScore = Infinity, bestSurface = 1; const pref = 1;
     for (let a = 0; a < 40 && bestScore > 0; a++) {
       const surface = a < 14 ? pref : rint(rnd, 4), cand = randomSpot(rnd, surface); let c = surface === pref ? 0 : .35;
       for (const o of placed) { const d = Math.hypot(o.x - cand.x, o.y - cand.y); if (d < crowd) c += 1 + (crowd - d) / crowd; }
-      { const e = ((cand.x - BELT.c.x) / BELT.rx) ** 2 + ((cand.y - BELT.c.y) / BELT.ry) ** 2; if (e > .5 && e < 1.7) c += 2.5; }
       for (const s of taken) if (Math.hypot(s.x - cand.x, s.y - cand.y) < 40) c += .5;
       if (c < bestScore) { bestScore = c; best = cand; bestSurface = surface; }
     }
     placed.push(best);
     const wildItem = game.items[id] < 0, looks = looksResolved.get(wildItem ? (spare[0] ?? [...goalKinds][0]) : game.items[id]), sp = looks[rint(rnd, looks.length)];
     const key = bestSurface === 1 ? 1169 + (best.y - 1030) * .1 : best.y;
-    const th = makeThing(sp, itemSize, best, true, key); th.id = id; th.kind = game.items[id]; if (rider) { th.rider = true; th.phase = riderPhase.get(id); game.covered[id] = false; } if (wildItem) { th.wild = true; th.mesh.material.color.setRGB(1.25, 1.0, .35); }
+    const th = makeThing(sp, itemSize, best, true, key); th.id = id; th.kind = game.items[id]; if (wildItem) { th.wild = true; th.mesh.material.color.setRGB(1.25, 1.0, .35); }
     const cm = quadMesh(cloth, th.W * 1.02, th.W * 1.02 * cloth.h / cloth.w, th.order + 2); cm.position.set(th.foot.x, -th.foot.y + th.W * 1.02 * cloth.h / cloth.w / 2, 0); root.add(cm); th.cloth = cm; th.clothBase = cm.position.y;
     things.push(th); showCover(id);
   }
   zoom = CLOSE_ZOOM; setCamera(cameraFor(toScene(TABLE))); speed = { x: 0, y: 0 };
-  things.forEach((th, i) => th.rider ? (th.mesh.visible = true, th.cloth.visible = false) : land(th, Math.min(i * .01, .45) + (1 - th.foot.y / 960) * .2));
+  things.forEach((th, i) => land(th, Math.min(i * .01, .45) + (1 - th.foot.y / 960) * .2));
   refreshHud(); document.getElementById('loading').style.display = 'none';
-  if (level === 0) toast('Sushi belt!', 'Grab 3 alike - some ride the belt');
+  if (level === 0) toast('Match 3!', 'Tap 3 of the same to clear them');
   history = []; refreshHud();
 }
 const mixTint = d => { const t = (1 - d) * .45; return [lerp(1, .82, t), lerp(1, .86, t), lerp(1, .94, t)]; };
@@ -370,14 +354,13 @@ function take(id) {
   if (ended || paused || pending > 0 && false || game.taken[id] || performance.now() - lastPinch < 250) return;
   const th = things[id];
   if (game.timeLimit > 0) timerRunning = true;
-  remember();
+  started = true; remember();
   if (game.covered[id]) { game.reveal(id); showCover(id); punch(th, .3, .25); beep(520, .08, .04); refreshHud(); return; }
   const isWild = game.items[id] < 0, goal = -1, kk = game.items[id], li = game.tray.lastIndexOf(kk), slot = Math.min(6, li < 0 ? game.tray.length : li + 1), before = game.completed;
   game.tryTake(id); beep(660, .07, .05);
-  if (isWild) bomb(th); else chain(game.matched === 1, th);
+  if (isWild) bomb(th); else { chain(game.matched === 1, th); if (game.matched === 1) orderMatched(kk); }
   // pop the neighbours that were under it
   let popped = 0; for (const o of things) if (o !== th && !game.taken[o.id] && !game.covered[o.id] && Math.hypot(o.foot.x - th.foot.x, o.foot.y - th.foot.y) < 75 && popped < 8) { punch(o, .14, .24); popped++; }
-  let rushWon = false; if (rush.slot >= 0 && game.goals[rush.slot] !== rush.ref) { rushWon = true; rush.slot = -1; rush.next = performance.now() + 14000; score += 500; if (game.timeLimit > 0) timeLeft = Math.min(game.timeLimit, timeLeft + 5); toast('Rush order!', '+500 bonus'); beep(1175, .2, .07); }
   const completed = game.completed > before && !isWild; if (completed && game.timeLimit > 0) timeLeft = Math.min(game.timeLimit, timeLeft + 3);
   pending++;
   const from = itemFramePos(th), start = { x: from.x, y: from.y }, size = th.W * zoom;
@@ -398,15 +381,46 @@ function take(id) {
   })();
   refreshHud();
 }
+/* customer orders */
+let orders = [], nextOrder = 0, orderBox = null, started = false;
+const maxOrders = () => level < 1 ? 0 : level < 12 ? 1 : 2;
+function remainingKinds() { const c = new Map(); game.items.forEach((k, i) => { if (k >= 0 && !game.taken[i]) c.set(k, (c.get(k) || 0) + 1); }); game.tray.forEach(k => c.set(k, (c.get(k) || 0) + 1)); return [...c].filter(([k, n]) => n >= 3).map(([k]) => k); }
+function newOrder() {
+  const used = new Set(orders.flatMap(o => o.kinds)), pool = remainingKinds().filter(k => !used.has(k)), want = level >= 15 ? 3 : 2;
+  if (pool.length < want) return null; const kinds = [];
+  while (kinds.length < want) kinds.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return { kinds, done: kinds.map(() => false), left: 40 };
+}
+function renderOrders() {
+  if (!orderBox) { orderBox = el('div', 'abs', px({ left: 8, top: 58, width: 200 })); orderBox.id = 'orders'; }
+  orderBox.innerHTML = '';
+  for (const o of orders) {
+    const card = el('div', 'order', null, orderBox); el('div', 'otitle', null, card).textContent = 'ORDER';
+    const row = el('div', 'orow', null, card);
+    o.kinds.forEach((k, i) => { const ic = el('div', 'oicon' + (o.done[i] ? ' odone' : ''), null, row); const pic = el('div', '', null, ic); cssFit(pic, `i${k}`, 28); pic.style.margin = '1px auto 0'; if (o.done[i]) el('div', 'ock', null, ic).textContent = '✓'; });
+    const bar = el('div', 'obar', null, card); o.bar = el('div', 'ofill', null, bar);
+  }
+  ordersBar();
+}
+function ordersBar() { for (const o of orders) if (o.bar) o.bar.style.width = Math.max(0, o.left / 40 * 100) + '%'; }
+function ordersTick(dt) {
+  if (!game || ended || !started) return;
+  let changed = false;
+  for (let i = orders.length - 1; i >= 0; i--) { orders[i].left -= dt; if (orders[i].left <= 0) { orders.splice(i, 1); nextOrder = 6; changed = true; } }
+  if (orders.length < maxOrders()) { nextOrder -= dt; if (nextOrder <= 0) { const o = newOrder(); if (o) { orders.push(o); changed = true; beep(1320, .1, .05); } nextOrder = 5; } }
+  if (changed) renderOrders(); else ordersBar();
+}
+function orderMatched(kind) {
+  let changed = false;
+  for (let i = orders.length - 1; i >= 0; i--) {
+    const o = orders[i], at = o.kinds.indexOf(kind); if (at < 0 || o.done[at]) continue; o.done[at] = true; changed = true;
+    if (o.done.every(Boolean)) { orders.splice(i, 1); nextOrder = 4; score += 300; game.freeOldest(); game.freeOldest(); if (game.timeLimit > 0) timeLeft = Math.min(game.timeLimit, timeLeft + 4); toast('Order up!', '+300 and 2 tray slots freed'); beep(1175, .2, .07); confetti(110, 110, 18, 200); }
+  }
+  if (changed) { renderOrders(); refreshHud(); }
+}
 function bomb(th) {
   const n = game.freed || 0; score += 150 + n * 40; combo = 0; beep(300, .25, .07, 'sawtooth'); beep(900, .3, .06);
   toast('Golden Bento!', n ? `Tray cleared (${n})` : 'Saved for later'); refreshHud();
-}
-function rushTick() {
-  const t = performance.now(); if (ended || paused || level < 2) return;
-  if (rush.slot < 0 && t > rush.next) { const open = game.goals.map((g, i) => g && i < openSlots(level) && g.have < g.need - 1 ? i : -1).filter(i => i >= 0); if (open.length) { rush.slot = open[Math.floor(Math.random() * open.length)]; rush.ref = game.goals[rush.slot]; rush.end = t + 10000; toast('Rush order!', 'Finish the glowing bin in 10s'); beep(1320, .1, .05); } else rush.next = t + 3000; }
-  if (rush.slot >= 0 && (t > rush.end || game.goals[rush.slot] !== rush.ref)) { rush.slot = -1; rush.next = t + 14000; }
-  hud.bins.forEach((b, i) => { const on = i === rush.slot; b.b.style.filter = on ? `drop-shadow(0 0 ${6 + 4 * Math.sin(t / 120)}px #ffd35a)` : ''; if (on) b.count.textContent = `${b.count.textContent.split(' ')[0]} ⚡${Math.ceil((rush.end - t) / 1000)}`; else if (game.goals[i]) b.count.textContent = `${game.goals[i].have}/${game.goals[i].need}`; });
 }
 function chain(direct, th) {
   const t = performance.now();
@@ -462,7 +476,7 @@ function showMenu() {
 function ensureAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {} }
 function undo() {
   if (pending > 0 || timedOut || undos === 0 || !history.length || game.won) return;
-  rush.slot = -1; rush.next = performance.now() + 8000; const h = history.pop(); undos--; game = h.game; timeLeft = h.time; ended = false;
+  const h = history.pop(); undos--; game = h.game; timeLeft = h.time; ended = false;
   things.forEach(th => { const taken = game.taken[th.id]; th.shadow.visible = !taken; th.mesh.scale.set(th.W, th.H, 1); th.mesh.position.y = th.baseY; th.shadow.position.y = th.shadowBase; th.shadow.scale.x = th.W * .95; showCover(th.id); if (taken) { th.mesh.visible = false; th.cloth.visible = false; } });
   beep(400, .1, .05); refreshHud();
 }
@@ -511,22 +525,11 @@ function tapAt(fx, fy) {
 }
 
 /* ------------------------------------------------------------------ loop */
-let beltAngle = 0, beltDashes = [];
-function beltTick(dt) {
-  beltAngle += (.16 + level * .005) * dt;
-  beltDashes.forEach((m, i) => { const th = beltAngle * 1.6 + i / beltDashes.length * Math.PI * 2, p = toScene(beltPoint(th)), q = toScene(beltPoint(th + .05)); m.position.set(p.x, -p.y, 0); m.rotation.z = Math.atan2(-(q.y - p.y), q.x - p.x); });
-  for (const th of things) {
-    if (!th.rider || game.taken[th.id]) continue;
-    const r = beltPoint(th.phase + beltAngle), f = toScene(r); th.foot = f; th.baseY = -f.y + th.H / 2; th.shadowBase = -f.y + 2; th.key = r.y;
-    th.mesh.position.set(f.x, th.baseY, 0); th.shadow.position.set(f.x + th.H * .08, th.shadowBase, 0);
-    th.order = 10 + Math.round(r.y * 2); th.mesh.renderOrder = th.order + 1; th.shadow.renderOrder = th.order;
-  }
-}
 function frame(t) {
   const dt = Math.min(.05, (t - now) / 1000); now = t;
   for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; tw.t += dt; if (tw.t < 0) continue; const p = Math.min(1, tw.t / tw.dur); tw.fn(p); if (p >= 1) { tweens.splice(i, 1); tw.done && tw.done(); } }
   if (game && !paused) {
-    if (!ended) beltTick(dt);
+    if (!ended) ordersTick(dt);
     if (timerRunning && !ended && game.timeLimit > 0) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; timerRunning = false; timedOut = true; ended = true; showResult(false, true); } }
     if (game.timeLimit > 0) { const share = clamp(timeLeft / game.timeLimit, 0, 1); hud.timerFill.style.width = Math.max(8, 228 * share) + 'px'; hud.timerFill.style.background = share > .5 ? '#408071' : share > .25 ? '#c9a33a' : '#ad5143'; hud.timerText.textContent = `${Math.floor(timeLeft / 60)}:${String(Math.floor(timeLeft % 60)).padStart(2, '0')}`; }
     if (!pointers.size && (Math.abs(speed.x) + Math.abs(speed.y)) > 5) { setCamera({ x: cam.x + speed.x * dt, y: cam.y + speed.y * dt }); const k = Math.exp(-5 * dt); speed.x *= k; speed.y *= k; }
@@ -544,4 +547,4 @@ resize();
   if (q) await startLevel(Number(q) - 1); else { await startLevel(Math.min(progress, LEVEL_COUNT - 1)); showMenu(); }
   requestAnimationFrame(frame);
 })();
-window.__bento = { get root() { return root; }, get game() { return game; }, take, startLevel, things: () => things, get cam() { return cam; }, get zoom() { return zoom; }, get S() { return S; }, get fl() { return frameLeft; }, get ft() { return frameTop; }, tapAt, frameOf, sceneOf };
+window.__bento = { get orders() { return orders; }, get root() { return root; }, get game() { return game; }, take, startLevel, things: () => things, get cam() { return cam; }, get zoom() { return zoom; }, get S() { return S; }, get fl() { return frameLeft; }, get ft() { return frameTop; }, tapAt, frameOf, sceneOf };
