@@ -98,7 +98,7 @@ function randomSpot(r, surface) {
   else ok = inside(FLOOR, spot) && !inside(CABINET_BASE, spot) && !inside(SOFA_BASE, spot) && !inEllipse(V(465, 1120), 178, 104, spot);
   return ok ? spot : anchor;
 }
-const BELT = { c: V(468, 1235), rx: 285, ry: 100, w: 24 };
+const BELT = { c: V(468, 1195), rx: 280, ry: 92, w: 36 };
 const beltPoint = th => V(BELT.c.x + BELT.rx * Math.cos(th), BELT.c.y + BELT.ry * Math.sin(th));
 const DECOR_SLOTS = [[860,560,62],[590,470,74],[330,395,100],[700,610,100],[730,430,66],[560,665,66],[885,700,66],[830,470,52]];
 const DECOR_ORDER = [[9,2,0,7,3,5,1,10],[7,4,5,6,0,2,11,9],[9,10,11,3,4,7,6,2]];
@@ -303,10 +303,13 @@ async function startLevel(l) {
   // sushi belt
   const cv = document.createElement('canvas'), ow = BELT.rx + BELT.w, oh = BELT.ry + BELT.w * .6; cv.width = 1024; cv.height = Math.round(1024 * oh / ow); const g2 = cv.getContext('2d'), kx = 512 / ow, ky = cv.height / 2 / oh;
   const ell = (rx, ry, col) => { g2.beginPath(); g2.ellipse(512, cv.height / 2, rx * kx, ry * ky, 0, 0, 7); g2.fillStyle = col; g2.fill(); };
-  ell(BELT.rx + BELT.w, BELT.ry + BELT.w * .6, '#c9a46a'); ell(BELT.rx + BELT.w - 5, BELT.ry + BELT.w * .6 - 3, '#4b3c42'); ell(BELT.rx - BELT.w + 5, BELT.ry - BELT.w * .6 + 3, '#c9a46a'); g2.globalCompositeOperation = 'destination-out'; ell(BELT.rx - BELT.w + 9, BELT.ry - BELT.w * .6 + 5, '#000'); g2.globalCompositeOperation = 'source-over';
-  g2.strokeStyle = '#ffffff40'; g2.lineWidth = 4; g2.setLineDash([16, 22]); g2.beginPath(); g2.ellipse(512, cv.height / 2, BELT.rx * kx, BELT.ry * ky, 0, 0, 7); g2.stroke();
+  const O = [BELT.rx + BELT.w, BELT.ry + BELT.w * .6], I = [BELT.rx - BELT.w, BELT.ry - BELT.w * .6];
+  ell(O[0], O[1], '#ff9f1c'); ell(O[0] - 16, O[1] - 10, '#1d2a3a'); ell(I[0] + 16, I[1] + 10, '#ff9f1c'); ell(I[0] + 32, I[1] + 20, '#1d2a3a');
+  g2.globalCompositeOperation = 'destination-out'; ell(I[0] + 32, I[1] + 20, '#000'); g2.globalCompositeOperation = 'source-over';
   const belt = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthTest: false, depthWrite: false })); const bc = toScene(BELT.c);
-  belt.scale.set(2 * ow * RS, 2 * oh * RS, 1); belt.position.set(bc.x, -bc.y, 0); belt.renderOrder = 2.5; root.add(belt);
+  belt.scale.set(2 * ow * RS, 2 * oh * RS, 1); belt.position.set(bc.x, -bc.y, 0); belt.renderOrder = 3.5; root.add(belt);
+  const dc = document.createElement('canvas'); dc.width = 64; dc.height = 32; const dg = dc.getContext('2d'); dg.fillStyle = '#ffffffd0'; dg.beginPath(); dg.moveTo(6, 4); dg.lineTo(40, 4); dg.lineTo(58, 16); dg.lineTo(40, 28); dg.lineTo(6, 28); dg.lineTo(24, 16); dg.fill();
+  const dtex = new THREE.CanvasTexture(dc); beltDashes = Array.from({ length: 34 }, (_, i) => { const m = new THREE.Mesh(quad, new THREE.MeshBasicMaterial({ map: dtex, transparent: true, opacity: .75, depthTest: false, depthWrite: false })); m.scale.set(26, 13, 1); m.renderOrder = 3.6; root.add(m); return m; });
   const riderN = Math.min(12, Math.max(4, Math.round(game.items.length * .3))), ids = game.items.map((_, i) => i); for (let i = ids.length - 1; i > 0; i--) { const j = rint(rnd, i + 1); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   const riderPhase = new Map(ids.slice(0, riderN).map((id, i) => [id, i / riderN * Math.PI * 2]));
   // placement
@@ -508,9 +511,10 @@ function tapAt(fx, fy) {
 }
 
 /* ------------------------------------------------------------------ loop */
-let beltAngle = 0;
+let beltAngle = 0, beltDashes = [];
 function beltTick(dt) {
   beltAngle += (.16 + level * .005) * dt;
+  beltDashes.forEach((m, i) => { const th = beltAngle * 1.6 + i / beltDashes.length * Math.PI * 2, p = toScene(beltPoint(th)), q = toScene(beltPoint(th + .05)); m.position.set(p.x, -p.y, 0); m.rotation.z = Math.atan2(-(q.y - p.y), q.x - p.x); });
   for (const th of things) {
     if (!th.rider || game.taken[th.id]) continue;
     const r = beltPoint(th.phase + beltAngle), f = toScene(r); th.foot = f; th.baseY = -f.y + th.H / 2; th.shadowBase = -f.y + 2; th.key = r.y;
@@ -540,4 +544,4 @@ resize();
   if (q) await startLevel(Number(q) - 1); else { await startLevel(Math.min(progress, LEVEL_COUNT - 1)); showMenu(); }
   requestAnimationFrame(frame);
 })();
-window.__bento = { get game() { return game; }, take, startLevel, things: () => things, get cam() { return cam; }, get zoom() { return zoom; }, get S() { return S; }, get fl() { return frameLeft; }, get ft() { return frameTop; }, tapAt, frameOf, sceneOf };
+window.__bento = { get root() { return root; }, get game() { return game; }, take, startLevel, things: () => things, get cam() { return cam; }, get zoom() { return zoom; }, get S() { return S; }, get fl() { return frameLeft; }, get ft() { return frameTop; }, tapAt, frameOf, sceneOf };
