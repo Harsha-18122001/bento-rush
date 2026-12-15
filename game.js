@@ -207,7 +207,7 @@ const haloTex = (() => { const c = document.createElement('canvas'); c.width = c
 
 /* ------------------------------------------------------------------ state */
 let game = null, level = 0, wallGroup = null, things = [], clutter = [], decorMeshes = [], shownDecor = 0;
-let pending = 0, ended = false, paused = false, timeLeft = 0, timerRunning = false, timedOut = false, hints = 3, undos = 3, history = [], combo = 0, lastChain = 0, score = 0, bestCombo = 0;
+let pending = 0, ended = false, paused = false, timeLeft = 0, timerRunning = false, timedOut = false, hints = 3, undos = 3, history = [], combo = 0, lastChain = 0, score = 0, bestCombo = 0, rush = { slot: -1, ref: null, end: 0, next: 0 };
 const tweens = []; let now = performance.now();
 const tween = (dur, fn, done, delay = 0) => tweens.push({ t: -delay, dur, fn, done });
 const ease = t => t * t * (3 - 2 * t);
@@ -284,7 +284,7 @@ const frameOf = (sx, sy) => ({ x: cam.x + sx * zoom, y: sy * zoom - cam.y }); //
 const sceneOf = (fx, fy) => ({ x: (fx - cam.x) / zoom, y: (fy + cam.y) / zoom });
 async function startLevel(l) {
   level = clamp(l, 0, LEVEL_COUNT - 1); document.getElementById('loading').style.display = 'flex'; document.getElementById('loading').textContent = `Level ${level + 1}…`;
-  hideCard(); game = new Game(level); ended = false; pending = 0; paused = false; timeLeft = game.timeLimit; timerRunning = false; timedOut = false; hints = 3; undos = 3; history = []; shownDecor = 0; combo = 0; lastChain = 0; score = 0; bestCombo = 0;
+  hideCard(); game = new Game(level); ended = false; pending = 0; paused = false; timeLeft = game.timeLimit; timerRunning = false; timedOut = false; hints = 3; undos = 3; history = []; shownDecor = 0; rush = { slot: -1, ref: null, end: 0, next: performance.now() + 12000 }; combo = 0; lastChain = 0; score = 0; bestCombo = 0;
   // clear
   root.clear(); things = []; clutter = []; decorMeshes = []; wallGroup = new THREE.Group(); root.add(wallGroup); viewHome = null; tweens.length = 0;
   const w = world(level), look = [5, 6, 7][w];
@@ -365,6 +365,7 @@ function take(id) {
   if (isWild) bomb(th); else chain(goal >= 0, th);
   // pop the neighbours that were under it
   let popped = 0; for (const o of things) if (o !== th && !game.taken[o.id] && !game.covered[o.id] && Math.hypot(o.foot.x - th.foot.x, o.foot.y - th.foot.y) < 75 && popped < 8) { punch(o, .14, .24); popped++; }
+  let rushWon = false; if (rush.slot >= 0 && game.goals[rush.slot] !== rush.ref) { rushWon = true; rush.slot = -1; rush.next = performance.now() + 14000; score += 500; if (game.timeLimit > 0) timeLeft = Math.min(game.timeLimit, timeLeft + 5); toast('Rush order!', '+500 bonus'); beep(1175, .2, .07); }
   const completed = game.completed > before; if (completed && game.timeLimit > 0) timeLeft = Math.min(game.timeLimit, timeLeft + 3);
   pending++;
   const from = itemFramePos(th), start = { x: from.x, y: from.y }, size = th.W * zoom;
@@ -388,6 +389,12 @@ function take(id) {
 function bomb(th) {
   const n = game.freed || 0; score += 150 + n * 40; combo = 0; beep(300, .25, .07, 'sawtooth'); beep(900, .3, .06);
   toast('Golden Bento!', n ? `Tray cleared (${n})` : 'Saved for later'); refreshHud();
+}
+function rushTick() {
+  const t = performance.now(); if (ended || paused || level < 2) return;
+  if (rush.slot < 0 && t > rush.next) { const open = game.goals.map((g, i) => g && i < openSlots(level) && g.have < g.need - 1 ? i : -1).filter(i => i >= 0); if (open.length) { rush.slot = open[Math.floor(Math.random() * open.length)]; rush.ref = game.goals[rush.slot]; rush.end = t + 10000; toast('Rush order!', 'Finish the glowing bin in 10s'); beep(1320, .1, .05); } else rush.next = t + 3000; }
+  if (rush.slot >= 0 && (t > rush.end || game.goals[rush.slot] !== rush.ref)) { rush.slot = -1; rush.next = t + 14000; }
+  hud.bins.forEach((b, i) => { const on = i === rush.slot; b.b.style.filter = on ? `drop-shadow(0 0 ${6 + 4 * Math.sin(t / 120)}px #ffd35a)` : ''; if (on) b.count.textContent = `${b.count.textContent.split(' ')[0]} ⚡${Math.ceil((rush.end - t) / 1000)}`; else if (game.goals[i]) b.count.textContent = `${game.goals[i].have}/${game.goals[i].need}`; });
 }
 function chain(direct, th) {
   const t = performance.now();
@@ -443,7 +450,7 @@ function showMenu() {
 function ensureAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) {} }
 function undo() {
   if (pending > 0 || timedOut || undos === 0 || !history.length || game.won) return;
-  const h = history.pop(); undos--; game = h.game; timeLeft = h.time; ended = false;
+  rush.slot = -1; rush.next = performance.now() + 8000; const h = history.pop(); undos--; game = h.game; timeLeft = h.time; ended = false;
   things.forEach(th => { const taken = game.taken[th.id]; th.shadow.visible = !taken; th.mesh.scale.set(th.W, th.H, 1); th.mesh.position.y = th.baseY; th.shadow.position.y = th.shadowBase; th.shadow.scale.x = th.W * .95; showCover(th.id); if (taken) { th.mesh.visible = false; th.cloth.visible = false; } });
   beep(400, .1, .05); refreshHud();
 }
@@ -499,6 +506,7 @@ function frame(t) {
     if (timerRunning && !ended && game.timeLimit > 0) { timeLeft -= dt; if (timeLeft <= 0) { timeLeft = 0; timerRunning = false; timedOut = true; ended = true; showResult(false, true); } }
     if (game.timeLimit > 0) { const share = clamp(timeLeft / game.timeLimit, 0, 1); hud.timerFill.style.width = Math.max(8, 228 * share) + 'px'; hud.timerFill.style.background = share > .5 ? '#408071' : share > .25 ? '#c9a33a' : '#ad5143'; hud.timerText.textContent = `${Math.floor(timeLeft / 60)}:${String(Math.floor(timeLeft % 60)).padStart(2, '0')}`; }
     if (!pointers.size && (Math.abs(speed.x) + Math.abs(speed.y)) > 5) { setCamera({ x: cam.x + speed.x * dt, y: cam.y + speed.y * dt }); const k = Math.exp(-5 * dt); speed.x *= k; speed.y *= k; }
+    rushTick();
     if (combo && performance.now() - lastChain > 3000) { combo = 0; refreshHud(); }
     const icon = zoom < 2.05 ? 'hudZoomIn' : 'hudZoomOut'; if (icon !== lastZoomIcon) { css(hud.zoomImg, icon, 54, 54); lastZoomIcon = icon; }
   }
