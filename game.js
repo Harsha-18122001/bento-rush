@@ -420,17 +420,18 @@ function orderMatched(kind) {
 }
 /* mischief critter */
 let critter = null, nextCritter = 14;
-const CRITTERS = [['🐭', 3.4], ['🐹', 3.6], ['🐌', 6.2]];
+const CRITTERS = [[0, 3.4, 92], [1, 3.6, 92], [2, 6.2, 92]];
 function critterTick(dt) {
   if (!started || ended || level < 1) return;
   if (!critter) { nextCritter -= dt; if (nextCritter <= 0) spawnCritter(); return; }
   const c = critter; c.t += dt; c.x += c.vx * dt; const y = c.y + Math.sin(c.t * 9) * 7;
-  c.el.style.transform = `translate(${c.x - 28}px,${y - 28}px) scaleX(${c.vx > 0 ? -1 : 1}) rotate(${Math.sin(c.t * 14) * 8}deg)`;
+  c.el.style.transform = `translate(${c.x - 56}px,${y - 44}px) scaleX(${c.vx > 0 ? -1 : 1}) rotate(${Math.sin(c.t * 14) * 5}deg)`;
+  const fr = Math.floor(c.t / (c.slow ? .3 : .12)) % 2; if (fr !== c.fr) { c.fr = fr; c.img.src = `assets/critter${c.kind}${'ab'[fr]}.webp`; }
   if ((c.vx > 0 && c.x > 600) || (c.vx < 0 && c.x < -60)) { c.el.remove(); critter = null; nextCritter = 16 + Math.random() * 8; escaped(); }
 }
 function spawnCritter() {
-  const [emoji, dur] = CRITTERS[world(level)], dir = Math.random() < .5 ? 1 : -1, y = FREE_TOP + 90 + Math.random() * (FREE_BOTTOM - FREE_TOP - 190);
-  const e = el('div', 'critter'); e.textContent = emoji; const c = { el: e, x: dir > 0 ? -50 : 590, y, vx: dir * 640 / dur, t: 0 }; critter = c;
+  const [kind, dur, wpx] = CRITTERS[world(level)], dir = Math.random() < .5 ? 1 : -1, y = FREE_TOP + 90 + Math.random() * (FREE_BOTTOM - FREE_TOP - 190);
+  const e = el('div', 'critter'), img = new Image(); img.src = `assets/critter${kind}a.webp`; img.draggable = false; e.appendChild(img); const c = { el: e, img, kind, fr: 0, slow: kind === 2, x: dir > 0 ? -50 : 590, y, vx: dir * 640 / dur, t: 0 }; critter = c;
   e.addEventListener('pointerdown', ev => { ev.stopPropagation(); ev.preventDefault(); caught(); });
   toast('Mischief!', 'Catch it before it escapes'); beep(1500, .06, .05); setTimeout(() => beep(1800, .06, .05), 90);
 }
