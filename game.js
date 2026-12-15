@@ -121,7 +121,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-const MIN_ZOOM = 1.9, CLOSE_ZOOM = 2.2, MAX_ZOOM = 3.2, HUD_BOTTOM = 210, PARALLAX = .08;
+const MIN_ZOOM = 1.9, CLOSE_ZOOM = 2.2, MAX_ZOOM = 3.2, FREE_TOP = 60, FREE_BOTTOM = 792, PARALLAX = .08;
 let zoom = CLOSE_ZOOM, cam = { x: 0, y: 0 }, viewHome = null, speed = { x: 0, y: 0 }, lastDragT = 0;
 function updateCamera() {
   const cx = (270 - cam.x) / zoom, cy = (480 + cam.y) / zoom;
@@ -155,7 +155,7 @@ function clampCamera(at) {
   }
   return { x, y };
 }
-const cameraFor = p => ({ x: 270 - p.x * zoom, y: p.y * zoom - (HUD_BOTTOM + 960) / 2 });
+const cameraFor = p => ({ x: 270 - p.x * zoom, y: p.y * zoom - (FREE_TOP + FREE_BOTTOM) / 2 });
 function setCamera(at) { cam = clampCamera(at); updateCamera(); }
 function zoomAbout(newZoom, fx, fy) {
   newZoom = clamp(newZoom, MIN_ZOOM, MAX_ZOOM); if (Math.abs(newZoom - zoom) < 1e-4) return;
@@ -223,7 +223,7 @@ function beep(freq, dur = .09, vol = .05, type = 'sine') {
 /* ------------------------------------------------------------------ HUD */
 const el = (tag, cls, style, parent = frameEl) => { const e = document.createElement(tag); if (cls) e.className = cls; if (style) Object.assign(e.style, style); parent.appendChild(e); return e; };
 const px = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? v + 'px' : v]));
-const GOAL_X = [102, 218, 334], BIN_Y = 50, BIN_W = 104, BIN_H = 80, TRAY_X = 70, TRAY_TOP = 136, TRAY_W = 400, TRAY_H = TRAY_W * 348 / 2115;
+const GOAL_X = [102, 218, 334], BIN_Y = 802, BIN_W = 104, BIN_H = 80, TRAY_X = 70, TRAY_TOP = 886, TRAY_W = 400, TRAY_H = TRAY_W * 348 / 2115;
 const SLOT_SHARE = [.0946,.1962,.2969,.3980,.4989,.5999,.7007], BOOST_SHARE = [.8061,.9097];
 const hud = {};
 function sprite(parent, name, left, top, w, h) { const d = el('div', 'abs', px({ left, top }), parent); css(d, name, w, h); return d; }
@@ -249,7 +249,7 @@ function buildHud() {
     const pic = sprite(b, name, 0, 0, bs, bs); const badge = el('div', 'badge', px({ left: bs - 14, top: bs - 12 }), b); b.onclick = fn; return { b, pic, badge };
   });
   hud.comboText = el('div'); hud.comboText.id = 'comboText'; frameEl.appendChild(hud.comboText); hud.scoreText = el('div'); hud.scoreText.id = 'scoreText'; frameEl.appendChild(hud.scoreText);
-  hud.zoomBtn = el('div', 'btn', px({ left: 472, top: 892, width: 54, height: 54 })); hud.zoomImg = sprite(hud.zoomBtn, 'hudZoomOut', 0, 0, 54, 54); hud.zoomBtn.onclick = toggleZoom;
+  hud.zoomBtn = el('div', 'btn', px({ left: 12, top: 722, width: 54, height: 54 })); hud.zoomImg = sprite(hud.zoomBtn, 'hudZoomOut', 0, 0, 54, 54); hud.zoomBtn.onclick = toggleZoom;
 }
 function refreshHud() {
   hud.levelText.textContent = `Level ${level + 1}`;
@@ -413,7 +413,7 @@ async function hang(idx, w) {
   const [ax, ay, size] = DECOR_SLOTS[idx], sp = await loadSprite(DECOR_PREFIX[w] + DECOR_ORDER[w][idx]);
   const sc = size / Math.max(sp.w, sp.h), W = sp.w * sc, H = sp.h * sc, pos = { x: RO.x + ax * RS, y: RO.y + ay * RS };
   const m = quadMesh(sp, W, H, 1); m.position.set(pos.x, -pos.y, 0); m.scale.set(0.001, 0.001, 1); wallGroup.add(m); decorMeshes.push(m);
-  const f = frameOf(pos.x, pos.y); const off = f.x < 40 || f.x > 500 || f.y < HUD_BOTTOM + 40 || f.y > 920; const back = { ...cam };
+  const f = frameOf(pos.x, pos.y); const off = f.x < 40 || f.x > 500 || f.y < FREE_TOP + 40 || f.y > FREE_BOTTOM - 30; const back = { ...cam };
   const pop = () => { const fp = frameOf(pos.x + wallGroup.position.x, pos.y - wallGroup.position.y); confetti(fp.x, fp.y, 14, 170); beep(990, .1, .04);
     tween(.4, p => { const s = Math.min(1, p * 2.2) * (1 + Math.sin(p * Math.PI) * .25); m.scale.set(W * s, H * s, 1); }, () => { m.scale.set(W, H, 1); if (off) setTimeout(() => panTo(null, .5, back), 600); }); };
   if (off) panTo(toScene({ x: ax, y: ay }), .5, null, pop); else pop();
